@@ -27,6 +27,17 @@ def cover_key(path: Path) -> bytes:
     return key + bytes(NAME_SIZE - len(key))
 
 
+def rom_content_hash(path: Path) -> int:
+    """CRC32 of the first 512 ROM bytes. .smd files skip the 512-byte copier header."""
+    with path.open("rb") as fh:
+        if path.suffix.lower() == ".smd":
+            fh.seek(512)
+        blob = fh.read(512)
+    if not blob:
+        return 0
+    return zlib.crc32(blob) & 0xFFFFFFFF
+
+
 def is_firmware_ready_scimg(path: Path, width_tiles: int = 16, height_tiles: int = 14) -> tuple[bool, str]:
     try:
         meta, _pal, _tiles, _tilemap = read_scimg(path)

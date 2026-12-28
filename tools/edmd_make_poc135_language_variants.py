@@ -327,7 +327,8 @@ def build_cover_base(builder, tag: str) -> tuple[bytearray, int, bytes]:
     repaint_off, repaint_old = builder.AFTER_REPAINT_PATCH
     require(data, repaint_off, repaint_old)
     code, _labels = builder.build_code()
-    end = builder.CODE_OFFSET + len(code)
+    helpers, helper_labels = builder.build_helpers(builder.CODE_OFFSET + len(code))
+    end = builder.CODE_OFFSET + len(code) + len(helpers)
     if end > 0xA800:
         raise SystemExit(f"{tag!r}: injected code too large: 0x{end:04X}")
 
@@ -338,8 +339,10 @@ def build_cover_base(builder, tag: str) -> tuple[bytearray, int, bytes]:
     data[repaint_off : repaint_off + len(repaint_old)] = (
         bytes.fromhex("6100") + (disp & 0xFFFF).to_bytes(2, "big") + bytes.fromhex("4E71")
     )
-    data[builder.CODE_OFFSET : end] = code
-    return data, end, code
+    data[builder.CODE_OFFSET : builder.CODE_OFFSET + len(code)] = code
+    data[builder.CODE_OFFSET + len(code) : end] = helpers
+    builder.apply_menu_patches(data, helpers, helper_labels)
+    return data, end, code + helpers
 
 
 def require(data: bytearray, off: int, old: bytes) -> None:

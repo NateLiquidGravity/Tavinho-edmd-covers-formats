@@ -150,6 +150,10 @@ Isso independe da pasta onde a ROM esta. A ROM pode estar em qualquer diretorio,
 
 A firmware trata como ROM os arquivos `.bin`, `.md` e `.smd` (maiusculas ou minusculas). A chave do pack usa so o nome, sem a extensao, entao `Sonic.md` e `Sonic.bin` compartilham a mesma capa.
 
+Se o nome nao estiver no catalogo, a firmware abre a ROM selecionada e calcula o CRC32 dos primeiros 512 bytes. Em `.smd`, esses 512 bytes comecam depois do cabecalho de 512 bytes do copiador. O valor fica no campo reservado de 4 bytes de cada entrada do catalogo. Packs antigos tem esse campo em zero e continuam batendo so pelo nome. Como a busca por conteudo percorre `0.PAK` e `A.PAK` a `Z.PAK`, a capa ainda pode aparecer depois de uma renomeacao que mude a primeira letra.
+
+O browser de Select game esconde `System Volume Information`, `$RECYCLE.BIN`, `RECYCLER`, `EDMD` e arquivos `.PAK`. O browser de OS Update usa outro caminho e continua mostrando os arquivos de firmware. A lista esconde o indice de 3 digitos, mantem a extensao e usa verde no item selecionado, branco nos arquivos e dourado nas pastas.
+
 ## Conversao de imagem
 
 A conversao no PC faz:

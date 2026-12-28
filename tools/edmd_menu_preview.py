@@ -18,14 +18,18 @@ TAG_COL, TAG_ROW = 2, 1
 LIST_COL = 2
 LIST_ROW = 3
 LIST_ROWS = 23
-NAME_CHARS = 21  # colunas 2..22; a capa comeca na coluna 24
+NAME_CHARS = 22  # colunas 2..23; a capa comeca na coluna 24
 
 # Cores no espaco do Mega Drive (3 bits por canal).
 BG = (0, 0, 36)
-TEXT = (216, 216, 216)
-DIR_TEXT = (216, 216, 108)
+TEXT = (252, 252, 252)
+DIR_TEXT = (252, 216, 0)
 SEL_BAR = (36, 72, 180)
-SEL_TEXT = (252, 252, 252)
+SEL_TEXT = (0, 252, 0)
+LOGO = (252, 216, 0)
+BAR = (0, 0, 252)
+WING = (180, 180, 216)
+HIDDEN_NAMES = {"SYSTEM VOLUME INFORMATION", "$RECYCLE.BIN", "RECYCLER", "EDMD"}
 TAG = (108, 180, 252)
 FOOT = (108, 108, 144)
 
@@ -79,7 +83,7 @@ def folder_entries(folder: Path) -> list[tuple[str, bool]]:
     try:
         with os.scandir(folder) as it:
             for e in it:
-                if e.name.startswith("."):
+                if e.name.startswith(".") or e.name.upper() in HIDDEN_NAMES or e.name.upper().endswith(".PAK"):
                     continue
                 try:
                     (dirs if e.is_dir() else files).append(e.name)
@@ -94,6 +98,12 @@ def folder_entries(folder: Path) -> list[tuple[str, bool]]:
 
 def render_menu(entries: list[tuple[str, bool]], selected: int, cover: Image.Image | None, tag: str) -> Image.Image:
     img = Image.new("RGB", (SCREEN_W, SCREEN_H), BG)
+    px = img.load()
+    for row in range(2, 23):
+        px[2, row * 8 + 2] = WING
+        px[SCREEN_W - 3, row * 8 + 5] = WING
+    img.paste(BAR, (0, 27 * 8, SCREEN_W, SCREEN_H))
+    draw_text(img, 14, 0, "EVERDRIVE-MD", LOGO)
     draw_text(img, TAG_COL, TAG_ROW, tag, TAG, 40 - TAG_COL)
     if entries:
         selected = max(0, min(selected, len(entries) - 1))
