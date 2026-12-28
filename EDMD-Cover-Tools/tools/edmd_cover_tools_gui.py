@@ -610,11 +610,10 @@ class App:
 
         body = tk.Frame(page, bg=Theme.PageBack)
         body.pack(fill="both", expand=True, padx=self.s(22), pady=(0, self.s(14)))
-        body.grid_rowconfigure(0, weight=1)
-        body.grid_columnconfigure(0, weight=1, minsize=self.s(400))
+        self.games_split = tk.PanedWindow(body, orient="horizontal", bg=Theme.Border, sashwidth=self.s(8), bd=0, sashrelief="flat", showhandle=False)
+        self.games_split.pack(fill="both", expand=True)
 
-        list_frame = tk.Frame(body, bg=Theme.Border, bd=0)
-        list_frame.grid(row=0, column=0, sticky="nsew")
+        list_frame = tk.Frame(self.games_split, bg=Theme.Border, bd=0)
         list_inner = tk.Frame(list_frame, bg=Theme.Card)
         list_inner.pack(fill="both", expand=True, padx=1, pady=1)
         self.tree = ttk.Treeview(list_inner, columns=("pack", "cover", "sd"), show="tree headings", selectmode="browse")
@@ -637,7 +636,12 @@ class App:
         self.tree.bind("<Double-1>", lambda e: self.tree.identify_row(e.y) and self.action_choose())
         self.tree.bind("<Button-3>", self.on_game_context)
 
-        self._build_details(body)
+        details = self._build_details(self.games_split)
+        self.games_split.add(list_frame, stretch="always", minsize=self.s(400))
+        self.games_split.add(details, stretch="never", minsize=self.cw + self.s(42), width=self.cw + self.s(42))
+        self.games_split.bind("<ButtonRelease-1>", lambda _e: self._save_games_split())
+        self.games_split_tries = 0
+        self.root.after(80, self._restore_games_split)
 
         self.game_menu = tk.Menu(self.root, tearoff=0)
         self.game_menu.add_command(label=self.t("ctx_choose"), command=self.action_choose)
@@ -650,12 +654,46 @@ class App:
         self.game_menu.add_separator()
         self.game_menu.add_command(label=self.t("ctx_open_rom"), command=lambda: self.selected and show_in_explorer(self.selected.rom))
 
-    def _build_details(self, body: tk.Frame) -> None:
-        outer = tk.Frame(body, bg=Theme.Border)
-        outer.grid(row=0, column=1, sticky="ns", padx=(self.s(14), 0))
-        card = tk.Frame(outer, bg=Theme.Card, width=self.cw + self.s(40))
+    def _save_games_split(self) -> None:
+        try:
+            pos = int(self.games_split.sash_coord(0)[0])
+        except (tk.TclError, AttributeError, IndexError):
+            return
+        if pos > 0:
+            self.settings.set("games_split", pos)
+
+    def _restore_games_split(self) -> None:
+        split = getattr(self, "games_split", None)
+        if split is None or not split.winfo_exists():
+            return
+        split.update_idletasks()
+        width = split.winfo_width()
+        if width < self.s(400) + self.cw + self.s(50):
+            self.games_split_tries = getattr(self, "games_split_tries", 0) + 1
+            if self.games_split_tries < 40:
+                self.root.after(50, self._restore_games_split)
+            return
+        list_min = self.s(400)
+        details_min = self.cw + self.s(42)
+        saved = self.settings.get("games_split")
+        if isinstance(saved, int) and list_min <= saved <= width - details_min:
+            pos = saved
+        else:
+            pos = max(list_min, width - (self.cw + self.s(48)))
+        try:
+            split.sash_place(0, pos, 0)
+        except tk.TclError:
+            return
+
+    def _fit_detail_labels(self, event: tk.Event) -> None:
+        wrap = max(self.s(120), event.width - self.s(44))
+        for label in self.detail_labels:
+            label.configure(wraplength=wrap)
+
+    def _build_details(self, parent: tk.Misc) -> tk.Frame:
+        outer = tk.Frame(parent, bg=Theme.Border)
+        card = tk.Frame(outer, bg=Theme.Card)
         card.pack(fill="both", expand=True, padx=1, pady=1)
-        card.pack_propagate(False)
         pad = self.s(20)
         wrap = self.cw + self.s(4)
 
@@ -687,7 +725,10 @@ class App:
         self.d_sd = tk.Label(info, text="", bg=Theme.Card, fg=Theme.Muted, font=self.f_small, anchor="w", justify="left", wraplength=wrap)
         self.d_sd.pack(fill="x", pady=(self.s(2), 0))
 
-        tk.Label(card, text=self.t("ed_hint"), bg=Theme.Card, fg=Theme.Muted, font=self.f_small, anchor="w").pack(side="bottom", fill="x", padx=pad, pady=(self.s(2), 0))
+        self.d_hint = tk.Label(card, text=self.t("ed_hint"), bg=Theme.Card, fg=Theme.Muted, font=self.f_small, anchor="w", justify="left", wraplength=wrap)
+        self.d_hint.pack(side="bottom", fill="x", padx=pad, pady=(self.s(2), 0))
+        self.detail_labels = [self.d_title, self.d_path, self.d_cover, self.d_source, self.d_pack, self.d_sd, self.d_hint]
+        card.bind("<Configure>", self._fit_detail_labels)
         self.canvas = PreviewCanvas(card, self.cw, self.s(160), cursor="hand2")
         self.canvas.pack(fill="both", expand=True, padx=pad)
         self.canvas.bind("<Button-1>", lambda _e: self.open_zoom())
@@ -709,6 +750,7 @@ class App:
         self.b_write = FlatButton(buttons, self.t("write_sd"), self.action_write, kind="accent", font=self.f_bold)
         self.b_write.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(self.s(6), 0))
         self._update_detail_buttons()
+        return outer
 
     # ----- pagina: gerar ---------------------------------------------------
 

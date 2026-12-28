@@ -5,7 +5,7 @@ Nova versão, com interface gráfica, da ferramenta que gera os `.PAK` de capas 
 ## O que tem de novo
 
 - **Lê as capas do cartão:** abre os `.PAK` que já estão no SD e mostra a capa de cada jogo, sem precisar de nenhuma pasta de capas. Ao gravar, essas capas são mantidas para os jogos que não ganharam capa nova (dá para desligar em Gerar .PAK).
-- **Meus jogos:** lista todas as ROMs do cartão SD com a miniatura da capa, o pack (`A.PAK`…), se a capa é automática ou escolhida à mão e se o jogo já tem capa no cartão. Busca, filtros (com capa, sem capa, escolhidas à mão, capa nova, vão perder a capa do cartão) e filtro por letra.
+- **Meus jogos:** lista todas as ROMs do cartão SD com a miniatura da capa, o pack (`A.PAK`…), se a capa é automática ou escolhida à mão e se o jogo já tem capa no cartão. Busca, filtros (com capa, sem capa, escolhidas à mão, capa nova, vão perder a capa do cartão) e filtro por letra. A barra entre a lista e a prévia pode ser arrastada para mudar a largura das duas áreas.
 - **Prévia no EverDrive:** simula a tela do file browser (320x224) com a pasta do jogo, o cursor no jogo e a capa já convertida (128x160, 16 cores) no lugar onde a firmware desenha (tile 24,2). A aba **Original** mostra a imagem escolhida, ou a capa gravada no cartão. Clique para ampliar e salvar como PNG. Avisa se a capa do cartão é diferente.
 - **Gravar no cartão:** grava só a capa do jogo selecionado. A capa vai para o fim do `.PAK` daquele jogo e só o índice é regravado; os outros `.PAK` não são tocados.
 - **Buscar capas localmente:** escolha uma pasta do computador (com subpastas); a ferramenta acha as capas dos jogos sem capa pelo nome, mostra a lista e copia as imagens para dentro dela (os arquivos originais não mudam).
