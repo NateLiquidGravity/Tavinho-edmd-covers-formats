@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import hashlib
 from pathlib import Path
 
@@ -253,23 +254,38 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.branch_word(0x6700, "maybe_clear_no_alloc")
     c.emit("0C00002E")
     c.branch_word(0x6600, "ext_scan_next")
-    c.emit("1010")
-    c.emit("0C000042")
-    c.branch_word(0x6700, "ext_b_ok")
-    c.emit("0C000062")
-    c.branch_word(0x6600, "ext_scan_next")
-    c.label("ext_b_ok")
-    c.emit("10280001")
-    c.emit("0C000049")
-    c.branch_word(0x6700, "ext_i_ok")
-    c.emit("0C000069")
-    c.branch_word(0x6600, "ext_scan_next")
-    c.label("ext_i_ok")
-    c.emit("10280002")
-    c.emit("0C00004E")
+    # Accept Mega Drive ROM suffixes .bin, .smd and .md, ignoring case.
+    # ori.b #$20 folds A-Z to a-z. d3 stays the browser index.
+    c.emit("1410")          # d2 = first suffix char
+    c.emit("00020020")      # ori.b #$20,d2
+    c.emit("18280001")      # d4 = second suffix char
+    c.emit("00040020")      # ori.b #$20,d4
+    c.emit("10280002")      # d0 = third suffix char
+    c.emit("00000020")      # ori.b #$20,d0
+
+    c.emit("0C020062")      # 'b'
+    c.branch_byte(0x66, "ext_not_bin")
+    c.emit("0C040069")      # 'i'
+    c.branch_byte(0x66, "ext_not_bin")
+    c.emit("0C00006E")      # 'n'
     c.branch_word(0x6700, "ext_ok")
-    c.emit("0C00006E")
+    c.label("ext_not_bin")
+
+    c.emit("0C020073")      # 's'
+    c.branch_byte(0x66, "ext_not_smd")
+    c.emit("0C04006D")      # 'm'
+    c.branch_byte(0x66, "ext_not_smd")
+    c.emit("0C000064")      # 'd'
     c.branch_word(0x6700, "ext_ok")
+    c.label("ext_not_smd")
+
+    c.emit("0C02006D")      # 'm'
+    c.branch_word(0x6600, "ext_scan_next")
+    c.emit("0C040064")      # 'd'
+    c.branch_word(0x6600, "ext_scan_next")
+    c.emit("4A280002")      # .md must end here, so .mdf stays unmatched
+    c.branch_word(0x6600, "ext_scan_next")
+    c.branch_word(0x6000, "ext_ok")
     c.label("ext_scan_next")
     c.dbra(1, "ext_scan_loop")
     c.branch_word(0x6000, "maybe_clear_no_alloc")
@@ -555,7 +571,58 @@ def disassemble(code: bytes) -> str:
     )
 
 
+PT_TAG = "Siga no instagram: @tavinho.games"
+ES_TAG = "Sigue en instagram: @tavinho.games"
+
+
+def detect_cover_firmware_tag(data: bytes) -> str:
+    es_tiles, _ = readable_tag_assets(ES_TAG)
+    pt_tiles, _ = readable_tag_assets(PT_TAG)
+    if es_tiles in data:
+        return ES_TAG
+    if pt_tiles in data:
+        return PT_TAG
+    raise SystemExit("nao foi possivel detectar o texto do Instagram nesta firmware")
+
+
+def patch_existing_cover_firmware(src: Path, dst: Path, tag: str | None = None) -> tuple[int, bytes]:
+    """Rewrite the injected browser code in an already patched 64 KiB cover firmware."""
+    global BROWSER_TAG_TEXT
+    data = bytearray(src.read_bytes())
+    if len(data) != 0x10000:
+        raise SystemExit(f"{src} precisa ter 64 KiB")
+    hook = bytes(data[0x65E2:0x65E8])
+    if hook[:2] != bytes.fromhex("6100") or hook[4:] != bytes.fromhex("4E71"):
+        raise SystemExit(f"{src} nao parece uma firmware de capas")
+    if data[CODE_OFFSET : CODE_OFFSET + 2] != bytes.fromhex("48E7"):
+        raise SystemExit(f"{src} nao tem o codigo injetado em 0x{CODE_OFFSET:04X}")
+
+    BROWSER_TAG_TEXT = tag or detect_cover_firmware_tag(data)
+    code, _labels = build_code()
+    end = CODE_OFFSET + len(code)
+    if end > 0xA800:
+        raise SystemExit(f"codigo ficou grande demais: 0x{end:04X}")
+    data[CODE_OFFSET:end] = code
+    dst.write_bytes(data)
+    return end, code
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Monta ou atualiza a firmware de capas do EverDrive-MD V2.")
+    parser.add_argument("--patch-firmware", type=Path, help="firmware de capas ja gerada, para regravar so o codigo injetado")
+    parser.add_argument("--out", type=Path, help="arquivo de saida ao usar --patch-firmware")
+    parser.add_argument("--tag", help="texto do Instagram no browser; o padrao e detectar pelo arquivo")
+    args = parser.parse_args()
+
+    if args.patch_firmware is not None:
+        src = args.patch_firmware
+        dst = args.out or src.with_name(src.stem + "-md-smd" + src.suffix)
+        end, code = patch_existing_cover_firmware(src, dst, args.tag)
+        print(f"wrote {dst}")
+        print(f"sha256: {hashlib.sha256(dst.read_bytes()).hexdigest()}")
+        print(f"code: 0x{CODE_OFFSET:04X}..0x{end - 1:04X} ({len(code)} bytes)")
+        return 0
+
     root = Path(__file__).resolve().parents[1]
     base = root / "M29W640-extract-os_bank_10000.bin"
     out = root / "OS-UPDATE-clone-main-poc135-h160-fatstate-wide-instagram-readable-y1-at.bin"

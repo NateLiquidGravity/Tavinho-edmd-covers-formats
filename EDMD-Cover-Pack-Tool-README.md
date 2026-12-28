@@ -40,7 +40,7 @@ Com `Nome relativo` marcado, a ferramenta usa o modo inteligente:
 
 Com `Nome relativo` desmarcado, a ferramenta usa nome identico:
 
-- `Aladdin (USA).png` casa com `Aladdin (USA).bin`;
+- `Aladdin (USA).png` casa com `Aladdin (USA).bin`, `Aladdin (USA).md` ou `Aladdin (USA).smd`;
 - `Aladdin.png` nao casa com `Aladdin (USA).bin`;
 - a comparacao ignora apenas maiuscula/minuscula e a extensao.
 

@@ -16,7 +16,7 @@ from edmd_build_cover_pack_paged_h160 import build_paged_pack
 
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
-ROM_EXTS = {".bin"}
+ROM_EXTS = {".bin", ".md", ".smd"}
 SKIP_ROM_DIRS = {"EDMD", "SAVE", "SYSTEM VOLUME INFORMATION"}
 SKIP_ROM_PREFIXES = ("POC", "OS-UPDATE", "DANGER-", "EXPERIMENT-")
 SKIP_ROM_NAMES = {"MDOS.BIN", "OS-V36.BIN"}
