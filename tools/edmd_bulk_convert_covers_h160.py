@@ -12,6 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 from scimg_tool import encode_tile, make_opaque_scimg, palette_words, preview_scimg, quantize_image, read_scimg, write_linear_scimg
+from edmd_build_cover_pack import rom_content_hash
 from edmd_build_cover_pack_paged_h160 import build_paged_pack
 
 
@@ -300,6 +301,7 @@ def main() -> int:
     matched_roms: set[Path] = set()
     failures: list[dict[str, str]] = []
     matched_dirs: dict[str, Path] = {}
+    matched_hashes: dict[str, dict[str, int]] = {}
     crop_used_count = 0
 
     print(f"__PROGRESS__convert|0|{len(images)}", flush=True)
@@ -337,6 +339,7 @@ def main() -> int:
                     matched_scimg = letter_dir / f"{rom.stem}.SCIMG"
                     shutil.copyfile(all_scimg, matched_scimg)
                     matched_dirs[letter] = letter_dir
+                    matched_hashes.setdefault(letter, {})[rom.stem.upper()] = rom_content_hash(rom)
                     matched.append(
                         {
                             "image": image.name,
@@ -360,7 +363,14 @@ def main() -> int:
         print(f"__PROGRESS__pack|0|{len(pack_items)}", flush=True)
         for pack_idx, (letter, letter_dir) in enumerate(pack_items, start=1):
             pack_path = args.pak_out / f"{letter}.PAK"
-            packs.append(build_paged_pack(letter_dir, pack_path, index_sectors_override=INDEX_SECTORS))
+            packs.append(
+                build_paged_pack(
+                    letter_dir,
+                    pack_path,
+                    index_sectors_override=INDEX_SECTORS,
+                    hashes=matched_hashes.get(letter),
+                )
+            )
             print(f"__PROGRESS__pack|{pack_idx}|{len(pack_items)}", flush=True)
 
     unmatched_roms = [str(path.relative_to(args.rom_root) if args.rom_root else path) for path in roms if path.resolve() not in matched_roms]

@@ -22,6 +22,7 @@ def build_paged_pack(
     width_tiles: int = 16,
     height_tiles: int = 20,
     index_sectors_override: int | None = None,
+    hashes: dict[str, int] | None = None,
 ) -> dict[str, object]:
     covers_by_path = {path.resolve().as_posix().lower(): path for path in input_dir.glob("*.SCIMG")}
     covers_by_path.update({path.resolve().as_posix().lower(): path for path in input_dir.glob("*.scimg")})
@@ -72,7 +73,8 @@ def build_paged_pack(
             entry_pos = sector * SECTOR_SIZE + slot * ENTRY_SIZE
 
         offset = align(offset)
-        ENTRY_STRUCT.pack_into(payload, entry_pos, key, offset, len(data), crc, 0)
+        rom_hash = 0 if hashes is None else int(hashes.get(path.stem.upper(), 0)) & 0xFFFFFFFF
+        ENTRY_STRUCT.pack_into(payload, entry_pos, key, offset, len(data), crc, rom_hash)
         if len(payload) < offset:
             payload.extend(bytes(offset - len(payload)))
         payload.extend(data)
@@ -124,7 +126,7 @@ def inspect_paged_pack(path: Path) -> dict[str, object]:
             entry_pos = sector * SECTOR_SIZE + slot * ENTRY_SIZE
         raw_name, offset, size, crc, _reserved2 = ENTRY_STRUCT.unpack_from(data, entry_pos)
         name = raw_name.split(b"\0", 1)[0].decode("ascii")
-        entries.append({"key": name, "offset": offset, "size": size, "crc32": f"{crc:08x}"})
+        entries.append({"key": name, "offset": offset, "size": size, "crc32": f"{crc:08x}", "rom_hash": f"{_reserved2:08x}"})
     return {
         "path": str(path),
         "version": version,

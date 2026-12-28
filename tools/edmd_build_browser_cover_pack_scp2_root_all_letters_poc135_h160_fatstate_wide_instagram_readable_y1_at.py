@@ -6,6 +6,8 @@ from pathlib import Path
 
 from capstone import CS_ARCH_M68K, CS_MODE_BIG_ENDIAN, Cs
 
+from edmd_cover_menu_patch import apply_menu_patches, build_helpers
+
 
 BASE_ADDR = 0xFF0000
 PATCH_OFFSETS: dict[int, bytes] = {}
@@ -104,6 +106,170 @@ def plane_a_addr(x: int, y: int) -> int:
 
 def plane_b_addr(x: int, y: int) -> int:
     return 0xE000 + ((y * 64 + x) * 2)
+
+
+def emit_rom_hash(c: Code) -> None:
+    # CRC32 of the first 512 ROM bytes. .smd skips the 512-byte copier header.
+    # Result is stored at 0xFFE320. A failed read stores 0.
+    c.emit("42B900FFE320")
+    emit_selected_name_ptr(c)
+    c.emit("2248")
+    c.label("hash_name_end")
+    c.emit("4A19")
+    c.branch_word(0x6600, "hash_name_end")
+    c.emit("5989")
+    c.emit("B3C8")
+    c.branch_word(0x6500, "hash_open_rom")
+    c.emit("0C11002E")
+    c.branch_word(0x6600, "hash_open_rom")
+    c.emit("10290001")
+    c.emit("00000020")
+    c.emit("0C000073")
+    c.branch_word(0x6600, "hash_open_rom")
+    c.emit("10290002")
+    c.emit("00000020")
+    c.emit("0C00006D")
+    c.branch_word(0x6600, "hash_open_rom")
+    c.emit("10290003")
+    c.emit("00000020")
+    c.emit("0C000064")
+    c.branch_word(0x6600, "hash_open_rom")
+    c.emit("7001")
+    c.branch_word(0x6000, "hash_have_skip")
+    c.label("hash_open_rom")
+    c.emit("7000")
+    c.label("hash_have_skip")
+    c.emit("3C00")  # d6 = sectors to skip
+    c.emit("207900FFCC7C")
+    c.emit("D1FC00001812")
+    c.emit("3003")
+    c.emit("E548")
+    c.emit("20700000")
+    c.emit("42A7")
+    c.emit("2F08")
+    c.emit("4EB900FF2F20")
+    c.emit("4FEF0008")
+    c.emit("4A00")
+    c.branch_word(0x6600, "hash_done")
+    c.emit("4A46")
+    c.branch_word(0x6700, "hash_read_rom")
+    c.emit("2F06")
+    c.emit("4EB900FF2AE0")
+    c.emit("588F")
+    c.emit("4A00")
+    c.branch_word(0x6600, "hash_done")
+    c.label("hash_read_rom")
+    c.emit("48780001")
+    c.emit("2F0C")
+    c.emit("4EB900FF2C1C")
+    c.emit("4FEF0008")
+    c.emit("4A00")
+    c.branch_word(0x6600, "hash_done")
+    c.emit("2E3CFFFFFFFF")
+    c.emit("204C")
+    c.emit("323C01FF")
+    c.label("hash_crc_byte")
+    c.emit("1018")
+    c.emit("B107")  # eor.b d0, d7
+    c.emit("7407")
+    c.label("hash_crc_bit")
+    c.emit("E28F")
+    c.branch_word(0x6400, "hash_crc_noxor")
+    c.emit("0A87EDB88320")
+    c.label("hash_crc_noxor")
+    c.dbra(2, "hash_crc_bit")
+    c.dbra(1, "hash_crc_byte")
+    c.emit("4687")
+    c.emit("23C700FFE320")
+    c.label("hash_done")
+
+
+def emit_browser_chrome(c: Code) -> None:
+    # Original wing ticks, EVERDRIVE-MD title, and a blue bottom bar. No copied art.
+    c.emit("43F900C00000")
+    c.emit("45F900C00004")
+    c.emit("24BC")
+    c.long(vdp_vram_write_cmd(0x380 * 32))
+    wing = [
+        0xF0000000,
+        0x0F000000,
+        0x00F00000,
+        0x000F0000,
+        0x0000F000,
+        0x00000F00,
+        0x000000F0,
+        0x0000000F,
+    ]
+    for word in wing:
+        c.emit("22BC")
+        c.long(word)
+    # Bar tile uses palette 1 index 1. Cover art replaces palette 3, so the
+    # bar cannot use that palette or it changes color with the cover.
+    c.emit("24BC")
+    c.long(0xC0220000)
+    c.emit("32BC0F00")
+    c.emit("24BC")
+    c.long(vdp_vram_write_cmd(0x382 * 32))
+    c.emit("701F")
+    c.label("chrome_solid")
+    c.emit("32BC1111")
+    c.dbra(0, "chrome_solid")
+
+    # Plane B wings. The right wing shares column 39 with the cover, so it is
+    # drawn only when no cover is on screen.
+    c.emit("7602")
+    c.label("chrome_wing_row")
+    c.emit("3003")
+    c.emit("C0FC0040")
+    c.emit("D080")
+    c.emit("06800000E000")
+    emit_vram_write_cmd_from_d0(c)
+    c.emit("32BC2380")
+    c.emit("4AB900FFE31A")
+    c.branch_word(0x6600, "chrome_wing_next")
+    c.emit("3003")
+    c.emit("C0FC0040")
+    c.emit("068000000027")
+    c.emit("D080")
+    c.emit("06800000E000")
+    emit_vram_write_cmd_from_d0(c)
+    c.emit("32BC2B80")  # hflip wing, palette 1
+    c.label("chrome_wing_next")
+    c.emit("5243")
+    c.emit("0C430017")
+    c.branch_word(0x6300, "chrome_wing_row")
+
+    # Blue bar on the last row, palette 1 index 1.
+    c.emit("203C")
+    c.long(vdp_vram_write_cmd(plane_b_addr(0, 27)))
+    c.emit("23C000C00004")
+    c.emit("7027")
+    c.emit("323C2382")
+    c.label("chrome_bar")
+    c.emit("3281")
+    c.dbra(0, "chrome_bar")
+
+    # Gold title on plane A.
+    c.emit("203C")
+    c.long(vdp_vram_write_cmd(plane_a_addr(14, 0)))
+    c.emit("23C000C00004")
+    for ch in "EVERDRIVE-MD":
+        tile = 0x4E0 + ord(ch)
+        c.emit("32BC")
+        c.word(0x4000 | tile)
+
+
+def emit_vram_write_cmd_from_d0(c: Code) -> None:
+    # d0 = VRAM address. Writes the VDP write command to 0xC00004.
+    c.emit("2400")  # d2 = address
+    c.emit("028000003FFF")
+    c.emit("068000004000")
+    c.emit("4840")
+    c.emit("4240")
+    c.emit("720E")
+    c.emit("E2AA")  # lsr.l #14, d2
+    c.emit("D082")
+    c.emit("23C000C00004")
 
 
 def emit_selected_name_ptr(c: Code) -> None:
@@ -334,7 +500,7 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.emit("4EB900FF3854")
     c.emit("4FEF0008")
     c.emit("4A00")
-    c.branch_word(0x6600, "free_path_restore")
+    c.branch_word(0x6600, "pack_open_failed")
     c.emit("4FEF0040")
 
     c.emit("4FEFFE00")
@@ -344,9 +510,9 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.emit("4EB900FF2C1C")
     c.emit("4FEF0008")
     c.emit("4A00")
-    c.branch_word(0x6600, "clear_readbuf")
+    c.branch_word(0x6600, "hash_fallback")
     c.emit("0C9453435032")  # SCP2
-    c.branch_word(0x6600, "clear_readbuf")
+    c.branch_word(0x6600, "hash_fallback")
 
     emit_selected_name_ptr(c)
 
@@ -412,6 +578,86 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.emit("45EA0030")  # a2 += 48
     c.dbra(7, "pack_entry_loop")
     c.dbra(4, "pack_read_next_catalog_sector")
+    c.branch_word(0x6000, "hash_fallback")
+
+    c.label("hash_fallback")
+    # Filename missed. Match the selected ROM by CRC32 of its first 512 data bytes.
+    # Old packs store 0 in the reserved field and stay filename-only.
+    emit_rom_hash(c)
+    c.emit("4AB900FFE320")
+    c.branch_word(0x6700, "clear_readbuf")
+    c.emit("4FEFFFC0")
+    c.emit("240F")  # d2 = pack path buffer
+    c.emit("4246")  # d6 = pack slot, 0 then A-Z
+    c.label("hash_pack_loop")
+    c.emit("0C46001B")
+    c.branch_word(0x6200, "hash_no_cover")
+    c.emit("2A4F")
+    c.emit("1AFC002F")
+    c.emit("1006")
+    c.branch_word(0x6600, "hash_letter_alpha")
+    c.emit("103C0030")
+    c.branch_word(0x6000, "hash_letter_store")
+    c.label("hash_letter_alpha")
+    c.emit("06000040")
+    c.label("hash_letter_store")
+    c.emit("1AC0")
+    c.emit("2AFC2E50414B")
+    c.emit("4215")
+    c.emit("42A7")
+    c.emit("2F02")
+    c.emit("4EB900FF3854")
+    c.emit("4FEF0008")
+    c.emit("4A00")
+    c.branch_word(0x6600, "hash_next_pack")
+    c.emit("48780001")
+    c.emit("2F0C")
+    c.emit("4EB900FF2C1C")
+    c.emit("4FEF0008")
+    c.emit("4A00")
+    c.branch_word(0x6600, "hash_next_pack")
+    c.emit("0C9453435032")
+    c.branch_word(0x6600, "hash_next_pack")
+    c.emit("7A01")
+    c.emit("780E")
+    c.emit("45EC0014")
+    c.branch_word(0x6000, "hash_scan_sector")
+    c.label("hash_read_next")
+    c.emit("2F06")
+    c.emit("2F04")
+    c.emit("2F05")
+    c.emit("2F08")
+    c.emit("48780001")
+    c.emit("2F0C")
+    c.emit("4EB900FF2C1C")
+    c.emit("4FEF0008")
+    c.emit("205F")
+    c.emit("2A1F")
+    c.emit("281F")
+    c.emit("2C1F")
+    c.emit("4A00")
+    c.branch_word(0x6600, "hash_next_pack")
+    c.emit("5245")
+    c.emit("45EC0000")
+    c.label("hash_scan_sector")
+    c.emit("7E09")
+    c.label("hash_entry_loop")
+    c.emit("202A002C")
+    c.branch_word(0x6700, "hash_next_entry")
+    c.emit("B0B900FFE320")
+    c.branch_word(0x6700, "hash_found")
+    c.label("hash_next_entry")
+    c.emit("45EA0030")
+    c.dbra(7, "hash_entry_loop")
+    c.dbra(4, "hash_read_next")
+    c.label("hash_next_pack")
+    c.emit("5246")
+    c.branch_word(0x6000, "hash_pack_loop")
+    c.label("hash_found")
+    c.emit("4FEF0040")
+    c.branch_word(0x6000, "pack_found")
+    c.label("hash_no_cover")
+    c.emit("4FEF0040")
     c.branch_word(0x6000, "clear_readbuf")
 
     c.label("pack_found")
@@ -464,34 +710,47 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     emit_clear_rect_loop(c, "clear_initial_a", plane_a_addr, 0x0000)
     emit_clear_rect_loop(c, "clear_initial_b", plane_b_addr, 0xE200)
 
-    for row in range(HEIGHT_ROWS):
-        c.emit("48780001")
-        c.emit("2F0C")
-        c.emit("4EB900FF2C1C")
-        c.emit("4FEF0008")
-        c.emit("4A00")
-        c.branch_word(0x6600, "clear_readbuf")
+    # One loop replaces the old unrolled rows so the menu helpers still fit
+    # before the boot-sensitive 0xA800 boundary.
+    c.emit("7C13")  # d6 = row counter, 20 rows
+    c.emit("3A3C0201")  # d5 = first cover tile
+    c.emit("383C0002")  # d4 = first cover row
+    c.label("cover_row_loop")
+    c.emit("48780001")
+    c.emit("2F0C")
+    c.emit("4EB900FF2C1C")
+    c.emit("4FEF0008")
+    c.emit("4A00")
+    c.branch_word(0x6600, "clear_readbuf")
 
-        tile_base = 0x201 + row * STORAGE_WIDTH_TILES
-        c.emit("43F900C00000")
-        c.emit("45F900C00004")
-        c.emit("24BC")
-        c.long(vdp_vram_write_cmd(tile_base * 32))
-        c.emit("204C")
-        c.word(0x7000 | (VISIBLE_WIDTH_TILES * 8 - 1))
-        c.label(f"tile_loop_{row}")
-        c.emit("2298")
-        c.dbra(0, f"tile_loop_{row}")
+    c.emit("43F900C00000")
+    c.emit("45F900C00004")
+    c.emit("3005")
+    c.emit("EB48")  # lsl.w #5, d0 ; tile * 32
+    c.emit("02800000FFFF")
+    emit_vram_write_cmd_from_d0(c)
+    c.emit("204C")
+    c.word(0x7000 | (VISIBLE_WIDTH_TILES * 8 - 1))
+    c.label("cover_tile_loop")
+    c.emit("2298")
+    c.dbra(0, "cover_tile_loop")
 
-        c.emit("24BC")
-        c.long(vdp_vram_write_cmd(plane_b_addr(PREVIEW_X, PREVIEW_Y + row)))
-        c.word(0x323C)
-        c.word(0xE000 | tile_base)
-        c.word(0x7000 | (VISIBLE_WIDTH_TILES - 1))
-        c.label(f"map_loop_{row}")
-        c.emit("3281")
-        c.emit("5241")
-        c.dbra(0, f"map_loop_{row}")
+    c.emit("3004")
+    c.emit("C0FC0040")
+    c.emit("068000000018")  # y * 64 + PREVIEW_X
+    c.emit("D080")
+    c.emit("06800000E000")
+    emit_vram_write_cmd_from_d0(c)
+    c.emit("3205")
+    c.emit("0041E000")
+    c.word(0x7000 | (VISIBLE_WIDTH_TILES - 1))
+    c.label("cover_map_loop")
+    c.emit("3281")
+    c.emit("5241")
+    c.dbra(0, "cover_map_loop")
+    c.emit("06450010")  # next tile row
+    c.emit("5244")
+    c.dbra(6, "cover_row_loop")
 
     c.emit("23FC434F565200FFE31A")
     c.branch_word(0x6000, "free_readbuf")
@@ -520,6 +779,12 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.emit("4FEF0200")
     c.branch_word(0x6000, "restore_wait")
 
+    c.label("pack_open_failed")
+    c.emit("4FEF0040")
+    c.emit("4FEFFE00")
+    c.emit("284F")
+    c.branch_word(0x6000, "hash_fallback")
+
     c.label("free_path_restore")
     c.emit("4FEF0040")
     c.branch_word(0x6000, "restore_wait")
@@ -529,6 +794,7 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.branch_word(0x6000, "maybe_clear_no_alloc")
 
     c.label("restore_wait")
+    emit_browser_chrome(c)
     c.emit("206F0058")
     c.emit("224F")
     c.emit("700F")
@@ -576,6 +842,10 @@ ES_TAG = "Sigue en instagram: @tavinho.games"
 
 
 def detect_cover_firmware_tag(data: bytes) -> str:
+    READABLE_FONT_5X7.setdefault(
+        "U",
+        ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+    )
     es_tiles, _ = readable_tag_assets(ES_TAG)
     pt_tiles, _ = readable_tag_assets(PT_TAG)
     if es_tiles in data:
@@ -599,12 +869,16 @@ def patch_existing_cover_firmware(src: Path, dst: Path, tag: str | None = None) 
 
     BROWSER_TAG_TEXT = tag or detect_cover_firmware_tag(data)
     code, _labels = build_code()
-    end = CODE_OFFSET + len(code)
+    helpers, helper_labels = build_helpers(CODE_OFFSET + len(code))
+    end = CODE_OFFSET + len(code) + len(helpers)
     if end > 0xA800:
         raise SystemExit(f"codigo ficou grande demais: 0x{end:04X}")
-    data[CODE_OFFSET:end] = code
+    data[CODE_OFFSET:0xA800] = bytes(0xA800 - CODE_OFFSET)
+    data[CODE_OFFSET : CODE_OFFSET + len(code)] = code
+    data[CODE_OFFSET + len(code) : end] = helpers
+    apply_menu_patches(data, helpers, helper_labels)
     dst.write_bytes(data)
-    return end, code
+    return end, code + helpers
 
 
 def main() -> int:
@@ -639,7 +913,8 @@ def main() -> int:
     if data[repaint_off : repaint_off + len(repaint_old)] != repaint_old:
         raise SystemExit(f"bytes antigos em 0x{repaint_off:04X} nao conferem")
     code, labels = build_code()
-    end = CODE_OFFSET + len(code)
+    helpers, helper_labels = build_helpers(CODE_OFFSET + len(code))
+    end = CODE_OFFSET + len(code) + len(helpers)
     if end > 0xA800:
         raise SystemExit(f"codigo ficou grande demais: 0x{end:04X}")
 
@@ -658,7 +933,9 @@ def main() -> int:
     data[repaint_off : repaint_off + len(repaint_old)] = (
         bytes.fromhex("6100") + (repaint_disp & 0xFFFF).to_bytes(2, "big") + bytes.fromhex("4E71")
     )
-    data[CODE_OFFSET:end] = code
+    data[CODE_OFFSET : CODE_OFFSET + len(code)] = code
+    data[CODE_OFFSET + len(code) : end] = helpers
+    apply_menu_patches(data, helpers, helper_labels)
     out.write_bytes(data)
 
     patch_json.write_text(

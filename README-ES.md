@@ -63,7 +63,9 @@ La vista previa muestra cómo quedará la carátula en el EverDrive antes de gra
 ## Conviene saber
 
 - Las carátulas se muestran para ROMs `.bin`, `.md` y `.smd`.
-- Las carátulas se guardan en `0.PAK` y de `A.PAK` a `Z.PAK` en la raíz de la SD, separadas por la primera letra del nombre del juego (`0.PAK` es para nombres que empiezan por número).
+- El explorador busca la carátula primero por el nombre de la ROM. Si el nombre no coincide, compara el contenido de la ROM, así un juego renombrado todavía puede mostrar su carátula. Vuelve a generar los `.PAK` para guardar esa comparación. Los packs antiguos siguen coincidiendo por el nombre.
+- Las carátulas se guardan en `0.PAK` y de `A.PAK` a `Z.PAK` en la raíz de la SD, separadas por la primera letra del nombre del juego (`0.PAK` es para nombres que empiezan por número). La comparación por contenido todavía encuentra la carátula si el nuevo nombre cambia esa letra.
+- La lista de juegos oculta los números de índice y conserva la extensión. Select game oculta carpetas de sistema y archivos `.PAK`. OS Update sigue mostrando los archivos de firmware.
 - Cada `.PAK` guarda hasta **150 carátulas**, hasta **4050 carátulas** en total.
 - En pantalla, la carátula tiene 128x160 píxeles y 16 colores. El programa la convierte desde PNG o JPG.
 - La firmware también corrige el cambio de página del explorador: al avanzar o retroceder de página, el cursor va al primer juego de la página.

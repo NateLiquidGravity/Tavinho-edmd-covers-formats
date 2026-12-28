@@ -26,7 +26,7 @@ from typing import Callable
 from PIL import Image
 
 import scimg_tool
-from edmd_build_cover_pack import ENTRY_SIZE, ENTRY_STRUCT, NAME_SIZE, SECTOR_SIZE, align, cover_key
+from edmd_build_cover_pack import ENTRY_SIZE, ENTRY_STRUCT, NAME_SIZE, SECTOR_SIZE, align, cover_key, rom_content_hash
 from edmd_build_cover_pack_paged_h160 import FIRST_SECTOR_ENTRIES, NEXT_SECTOR_ENTRIES, build_paged_pack, inspect_paged_pack
 from edmd_build_cover_pack_paged_h160 import HEADER_STRUCT as PACK_HEADER
 from edmd_build_cover_pack_paged_h160 import MAGIC as PACK_MAGIC
@@ -620,7 +620,8 @@ def generate_packs(
                     backup_dir.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(target, backup_dir / target.name)
             staged = Path(tmp) / f"{letter}.PAK"
-            result = build_paged_pack(letter_dir, staged, index_sectors_override=INDEX_SECTORS)
+            hashes = {g.stem.upper(): rom_content_hash(g.rom) for g in games}
+            result = build_paged_pack(letter_dir, staged, index_sectors_override=INDEX_SECTORS, hashes=hashes)
             shutil.copyfile(staged, target)
             packs.append({"letter": letter, "count": result["count"], "output": str(target), "size_bytes": result["size_bytes"], "skipped": result["skipped"]})
             log(f"{letter}.PAK  {result['count']}")
@@ -685,6 +686,7 @@ class PackEntry:
     offset: int
     size: int
     crc: int
+    rom_hash: int = 0
 
 
 def _entry_pos(idx: int) -> int:
@@ -709,10 +711,10 @@ def read_pack_index(path: Path) -> list[PackEntry] | None:
         return None
     entries = []
     for idx in range(count):
-        raw, offset, size, crc, _r = ENTRY_STRUCT.unpack_from(head, _entry_pos(idx))
+        raw, offset, size, crc, rom_hash = ENTRY_STRUCT.unpack_from(head, _entry_pos(idx))
         if offset < index_size or offset + size > file_size:
             return None
-        entries.append(PackEntry(raw.split(b"\0", 1)[0].decode("ascii", "replace").upper(), offset, size, crc))
+        entries.append(PackEntry(raw.split(b"\0", 1)[0].decode("ascii", "replace").upper(), offset, size, crc, rom_hash))
     return entries
 
 
@@ -721,7 +723,13 @@ def _key_bytes(key: str) -> bytes:
     return raw + bytes(NAME_SIZE - len(raw))
 
 
-def update_pack_in_place(path: Path, put: dict[str, bytes], remove: set[str] = frozenset(), fresh: bool = False) -> dict:
+def update_pack_in_place(
+    path: Path,
+    put: dict[str, bytes],
+    remove: set[str] = frozenset(),
+    fresh: bool = False,
+    hashes: dict[str, int] | None = None,
+) -> dict:
     """Inclui/troca as capas de `put` e tira as chaves de `remove`.
 
     Os dados novos sao gravados no fim do arquivo antes do indice: se a gravacao
@@ -756,7 +764,8 @@ def update_pack_in_place(path: Path, put: dict[str, bytes], remove: set[str] = f
             data = put[k]
             if data[:4] != scimg_tool.MAGIC:
                 raise ValueError(f"{k}: SCIMG invalido")
-            by_key[k.upper()] = PackEntry(k.upper(), end, len(data), zlib.crc32(data) & 0xFFFFFFFF)
+            rom_hash = 0 if hashes is None else int(hashes.get(k.upper(), 0)) & 0xFFFFFFFF
+            by_key[k.upper()] = PackEntry(k.upper(), end, len(data), zlib.crc32(data) & 0xFFFFFFFF, rom_hash)
             padded = data + bytes(align(len(data)) - len(data))
             fh.write(padded)
             end += len(padded)
@@ -767,7 +776,10 @@ def update_pack_in_place(path: Path, put: dict[str, bytes], remove: set[str] = f
         index = bytearray(index_size)
         PACK_HEADER.pack_into(index, 0, PACK_MAGIC, PACK_VERSION, 0, len(ordered), ENTRY_SIZE, index_size, SECTOR_SIZE)
         for idx, e in enumerate(ordered):
-            ENTRY_STRUCT.pack_into(index, _entry_pos(idx), _key_bytes(e.key), e.offset, e.size, e.crc, 0)
+            rom_hash = e.rom_hash
+            if hashes is not None and e.key in hashes:
+                rom_hash = int(hashes[e.key]) & 0xFFFFFFFF
+            ENTRY_STRUCT.pack_into(index, _entry_pos(idx), _key_bytes(e.key), e.offset, e.size, e.crc, rom_hash)
         fh.seek(0)
         fh.write(index)
         fh.flush()
@@ -783,6 +795,7 @@ class PackChange:
     letter: str
     path: Path
     put: dict[str, bytes] = field(default_factory=dict)
+    hashes: dict[str, int] = field(default_factory=dict)
     added: list[str] = field(default_factory=list)
     replaced: list[str] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
@@ -826,16 +839,19 @@ def _game_changes(lib: Library, games: list[Game], out_dir: Path, cache: Convert
                 progress("convert", i, len(games))
                 continue
             old = current.get(g.key)
+            rom_hash = rom_content_hash(g.rom)
+            ch.hashes[g.key] = rom_hash
             if old is None:
                 ch.put[g.key] = data
                 ch.added.append(g.key)
-            elif old.size != len(data) or old.crc != zlib.crc32(data) & 0xFFFFFFFF:
+            elif old.size != len(data) or old.crc != zlib.crc32(data) & 0xFFFFFFFF or old.rom_hash != rom_hash:
                 ch.put[g.key] = data
                 ch.replaced.append(g.key)
         elif g.from_sd and ch.fresh:
             # O pack de destino nao tem essa capa: copia do pack lido no cartao.
             try:
                 ch.put[g.key] = read_sd_scimg(g)
+                ch.hashes[g.key] = rom_content_hash(g.rom)
                 ch.added.append(g.key)
             except Exception as exc:  # noqa: BLE001
                 failures.append({"image": f"{g.letter}.PAK:{g.key}", "rom": g.rel, "error": str(exc)})
@@ -903,7 +919,7 @@ def apply_update(changes: list[PackChange], report_root: Path, backup: bool = Tr
                 backup_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ch.path, backup_dir / ch.path.name)
         ch.path.parent.mkdir(parents=True, exist_ok=True)
-        result = update_pack_in_place(ch.path, ch.put, set(ch.removed), ch.fresh)
+        result = update_pack_in_place(ch.path, ch.put, set(ch.removed), ch.fresh, ch.hashes)
         result.update({"letter": ch.letter, "output": str(ch.path)})
         packs.append(result)
         log(f"{ch.letter}.PAK  +{len(result['added'])}  ~{len(result['replaced'])}  -{len(result['removed'])}  ({result['count']})")
