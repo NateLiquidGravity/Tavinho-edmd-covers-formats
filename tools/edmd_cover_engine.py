@@ -365,10 +365,21 @@ def _save_manual(lib: Library, map_path: Path) -> None:
     write_manual_map(map_path, {by_upper.get(k, k): v for k, v in lib.manual.items()})
 
 
-def suggest_covers(lib: Library, game: Game, limit: int = 60) -> list[Path]:
+DEFAULT_SUGGEST_EXCLUDE = ("and", "of", "the", "to")
+
+
+def normalize_suggest_word(word: str) -> str:
+    import re
+
+    return re.sub(r"[^a-z0-9]+", "", word.lower())
+
+
+def suggest_covers(lib: Library, game: Game, limit: int = 60, exclude: list[str] | tuple[str, ...] | None = None) -> list[Path]:
     """Capas parecidas com o nome do jogo, melhores primeiro."""
+    skip = {normalize_suggest_word(word) for word in (DEFAULT_SUGGEST_EXCLUDE if exclude is None else exclude)}
+    skip.discard("")
     target = title_key(game.stem)
-    words = [w for w in _words(game.stem) if len(w) > 1]
+    words = [w for w in _words(game.stem) if len(w) > 1 and w not in skip]
     scored = []
     for image in lib.images:
         tk = title_key(image.stem)
@@ -377,7 +388,7 @@ def suggest_covers(lib: Library, game: Game, limit: int = 60) -> list[Path]:
         elif target and (tk.startswith(target) or target.startswith(tk)):
             score = 500
         else:
-            iw = set(_words(image.stem))
+            iw = {w for w in _words(image.stem) if w not in skip}
             score = sum(10 for w in words if w in iw)
         if score > 0:
             scored.append((-score, image.name.upper(), image))
@@ -970,4 +981,6 @@ __all__ = [
     "save_crop",
     "set_manual",
     "suggest_covers",
+    "DEFAULT_SUGGEST_EXCLUDE",
+    "normalize_suggest_word",
 ]

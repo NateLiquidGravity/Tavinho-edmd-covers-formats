@@ -312,9 +312,12 @@ class App:
         self.log_buffer: list[tuple[str, str]] = []
         self.preview_photo = None
         self.page = self.settings.get("page", "games")
+        saved_sort = self.settings.get("game_sort", "#0")
+        self.game_sort = saved_sort if saved_sort in ("#0", "pack", "cover", "sd") else "#0"
+        self.game_sort_desc = bool(self.settings.get("game_sort_desc", False))
 
         self.tw, self.th = self.s(34), self.s(42)
-        self.cw, self.ch = self.s(336), self.s(320)
+        self.cw, self.ch = self.s(250), self.s(240)
         self.placeholder = ImageTk.PhotoImage(self._placeholder_image(self.tw, self.th))
 
         self.rom_var = tk.StringVar(value=self.settings.get("rom_dir", ""))
@@ -466,6 +469,7 @@ class App:
         self._build_generate_page(host)
         self._build_firmware_page(host)
         self._build_about_page(host)
+        self._build_options_page(host)
         self.show_page(self.page if self.page in self.pages else "games")
         for level, text in self.log_buffer:
             self._log_insert(text, level)
@@ -494,6 +498,7 @@ class App:
         nav("firmware", "nav_firmware")
         group(self.t("nav_group_other"))
         nav("about", "nav_about")
+        nav("options", "nav_options")
 
         bottom = tk.Frame(bar, bg=Theme.Sidebar)
         bottom.pack(side="bottom", fill="x", padx=self.s(14), pady=self.s(14))
@@ -606,21 +611,22 @@ class App:
         body = tk.Frame(page, bg=Theme.PageBack)
         body.pack(fill="both", expand=True, padx=self.s(22), pady=(0, self.s(14)))
         body.grid_rowconfigure(0, weight=1)
-        body.grid_columnconfigure(0, weight=1)
+        body.grid_columnconfigure(0, weight=1, minsize=self.s(400))
 
         list_frame = tk.Frame(body, bg=Theme.Border, bd=0)
         list_frame.grid(row=0, column=0, sticky="nsew")
         list_inner = tk.Frame(list_frame, bg=Theme.Card)
         list_inner.pack(fill="both", expand=True, padx=1, pady=1)
         self.tree = ttk.Treeview(list_inner, columns=("pack", "cover", "sd"), show="tree headings", selectmode="browse")
-        self.tree.heading("#0", text=self.t("col_name"), anchor="w")
-        self.tree.heading("pack", text=self.t("col_pack"), anchor="w")
-        self.tree.heading("cover", text=self.t("col_cover"), anchor="w")
-        self.tree.heading("sd", text=self.t("col_sd"), anchor="w")
-        self.tree.column("#0", width=self.s(380), minwidth=self.s(200), stretch=True)
-        self.tree.column("pack", width=self.s(64), stretch=False)
-        self.tree.column("cover", width=self.s(150), stretch=False)
-        self.tree.column("sd", width=self.s(86), stretch=False)
+        self.tree.heading("#0", text=self.t("col_name"), anchor="w", command=lambda: self.sort_games("#0"))
+        self.tree.heading("pack", text=self.t("col_pack"), anchor="w", command=lambda: self.sort_games("pack"))
+        self.tree.heading("cover", text=self.t("col_cover"), anchor="w", command=lambda: self.sort_games("cover"))
+        self.tree.heading("sd", text=self.t("col_sd"), anchor="w", command=lambda: self.sort_games("sd"))
+        self._update_game_headings()
+        self.tree.column("#0", width=self.s(150), minwidth=self.s(100), stretch=True)
+        self.tree.column("pack", width=self.s(68), minwidth=self.s(58), stretch=False)
+        self.tree.column("cover", width=self.s(88), minwidth=self.s(72), stretch=False)
+        self.tree.column("sd", width=self.s(78), minwidth=self.s(68), stretch=False)
         self.tree.tag_configure("nocover", foreground=Theme.Muted)
         self.tree.tag_configure("lost", foreground=Theme.Warning)
         sb = ttk.Scrollbar(list_inner, orient="vertical", command=self.tree.yview)
@@ -950,6 +956,77 @@ class App:
             link.pack(side="left")
             link.bind("<Button-1>", lambda _e, u=url: self.open_url(u))
 
+    # ----- pagina: opcoes -------------------------------------------------
+
+    def suggest_exclude_words(self) -> list[str]:
+        saved = self.settings.get("suggest_exclude")
+        if not isinstance(saved, list):
+            return sorted(eng.DEFAULT_SUGGEST_EXCLUDE)
+        words = []
+        for item in saved:
+            word = eng.normalize_suggest_word(str(item))
+            if word and word not in words:
+                words.append(word)
+        return sorted(words)
+
+    def _save_suggest_exclude(self, words: list[str]) -> None:
+        self.settings.set("suggest_exclude", words)
+        self._refresh_exclude_list()
+
+    def _refresh_exclude_list(self) -> None:
+        self.exclude_list.delete(0, "end")
+        for word in self.suggest_exclude_words():
+            self.exclude_list.insert("end", word)
+
+    def add_exclude_word(self) -> None:
+        word = eng.normalize_suggest_word(self.exclude_var.get())
+        if not word:
+            return
+        words = self.suggest_exclude_words()
+        if word not in words:
+            words.append(word)
+            words.sort()
+            self._save_suggest_exclude(words)
+        self.exclude_var.set("")
+
+    def remove_exclude_word(self) -> None:
+        selected = list(self.exclude_list.curselection())
+        if not selected:
+            return
+        drop = {self.exclude_list.get(i) for i in selected}
+        self._save_suggest_exclude([word for word in self.suggest_exclude_words() if word not in drop])
+
+    def restore_exclude_words(self) -> None:
+        self._save_suggest_exclude(sorted(eng.DEFAULT_SUGGEST_EXCLUDE))
+
+    def _build_options_page(self, host: tk.Frame) -> None:
+        page = self._page(host, "options", self.t("options_title"), self.t("options_sub"))
+        body = tk.Frame(page, bg=Theme.PageBack)
+        body.pack(fill="both", expand=True, padx=self.s(22), pady=(0, self.s(16)))
+        tk.Label(body, text=self.t("options_exclude_title"), bg=Theme.PageBack, fg=Theme.Muted, font=self.f_section, anchor="w").pack(fill="x", pady=(self.s(8), self.s(4)))
+        tk.Label(body, text=self.t("options_exclude_help"), bg=Theme.PageBack, fg=Theme.Muted, anchor="w", justify="left", wraplength=self.s(640)).pack(fill="x", pady=(0, self.s(8)))
+
+        outer = tk.Frame(body, bg=Theme.Border)
+        outer.pack(fill="both", expand=True)
+        inner = tk.Frame(outer, bg=Theme.Card)
+        inner.pack(fill="both", expand=True, padx=1, pady=1)
+        self.exclude_list = tk.Listbox(inner, activestyle="none", exportselection=False, font=self.f_base, bd=0, highlightthickness=0, selectmode="extended")
+        scroll = ttk.Scrollbar(inner, orient="vertical", command=self.exclude_list.yview)
+        self.exclude_list.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.exclude_list.pack(side="left", fill="both", expand=True, padx=self.s(8), pady=self.s(8))
+
+        row = tk.Frame(body, bg=Theme.PageBack)
+        row.pack(fill="x", pady=(self.s(10), 0))
+        self.exclude_var = tk.StringVar()
+        entry = ttk.Entry(row, textvariable=self.exclude_var, width=28)
+        entry.pack(side="left")
+        entry.bind("<Return>", lambda _e: self.add_exclude_word())
+        FlatButton(row, self.t("options_add"), self.add_exclude_word, kind="accent", font=self.f_bold).pack(side="left", padx=(self.s(8), 0))
+        FlatButton(row, self.t("options_remove"), self.remove_exclude_word).pack(side="left", padx=(self.s(8), 0))
+        FlatButton(row, self.t("options_restore"), self.restore_exclude_words).pack(side="left", padx=(self.s(8), 0))
+        self._refresh_exclude_list()
+
     # ----- navegacao e idioma ---------------------------------------------
 
     def show_page(self, page: str) -> None:
@@ -1165,6 +1242,35 @@ class App:
                 return False
         return True
 
+    def _game_sort_key(self, g: eng.Game):
+        name = g.stem.casefold()
+        if self.game_sort == "pack":
+            return (g.letter, name)
+        if self.game_sort == "cover":
+            return (self._source_text(g).casefold(), name)
+        if self.game_sort == "sd":
+            return (0 if g.on_sd else 1, name)
+        return (name, g.rel.casefold())
+
+    def _update_game_headings(self) -> None:
+        labels = {"#0": "col_name", "pack": "col_pack", "cover": "col_cover", "sd": "col_sd"}
+        for column, key in labels.items():
+            mark = ""
+            if column == self.game_sort:
+                mark = " ▼" if self.game_sort_desc else " ▲"
+            self.tree.heading(column, text=self.t(key) + mark)
+
+    def sort_games(self, column: str) -> None:
+        if self.game_sort == column:
+            self.game_sort_desc = not self.game_sort_desc
+        else:
+            self.game_sort = column
+            self.game_sort_desc = False
+        self.settings.set("game_sort", self.game_sort)
+        self.settings.set("game_sort_desc", self.game_sort_desc)
+        self._update_game_headings()
+        self.refresh_games()
+
     def refresh_games(self) -> None:
         self._refresh_after = None
         tree = self.tree
@@ -1176,9 +1282,9 @@ class App:
         letter = eng.PACK_LETTERS[letter_idx - 1] if letter_idx > 0 else None
         words = [w for w in self.search_var.get().lower().split() if w]
         select_iid = None
-        for i, g in enumerate(self.lib.games):
-            if not self._passes(g, mode, letter, words):
-                continue
+        shown = [(i, g) for i, g in enumerate(self.lib.games) if self._passes(g, mode, letter, words)]
+        shown.sort(key=lambda item: self._game_sort_key(item[1]), reverse=self.game_sort_desc)
+        for i, g in shown:
             iid = str(i)
             self.iid_game[iid] = g
             tags = ()
@@ -2068,7 +2174,7 @@ class CoverPicker(Dialog):
         self.current: Path | None = None
         self.photo = None
         self.iids: dict[str, Path] = {}
-        self.suggested = eng.suggest_covers(app.lib, game)
+        self.suggested = eng.suggest_covers(app.lib, game, exclude=app.suggest_exclude_words())
         s = app.s
 
         tk.Label(self, text=app.t("picker_hint"), bg=Theme.PageBack, fg=Theme.Muted, anchor="w").pack(fill="x", padx=s(18), pady=(s(14), s(6)))
