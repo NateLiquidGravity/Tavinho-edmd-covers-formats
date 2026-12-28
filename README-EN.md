@@ -62,7 +62,7 @@ The preview shows how each cover will look on the EverDrive before you write it.
 
 ## Good to know
 
-- Covers are shown for `.bin` ROMs.
+- Covers are shown for `.bin`, `.md`, and `.smd` ROMs.
 - Covers are stored in `0.PAK` and `A.PAK` to `Z.PAK` at the root of the SD card, split by the first letter of the game name (`0.PAK` is for names that start with a number).
 - Each `.PAK` holds up to **150 covers**, for up to **4,050 covers** in total.
 - On screen, a cover is 128x160 pixels with 16 colors. The program converts it from PNG or JPG.

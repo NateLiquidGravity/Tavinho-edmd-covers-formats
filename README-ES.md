@@ -62,7 +62,7 @@ La vista previa muestra cómo quedará la carátula en el EverDrive antes de gra
 
 ## Conviene saber
 
-- Las carátulas se muestran para ROMs `.bin`.
+- Las carátulas se muestran para ROMs `.bin`, `.md` y `.smd`.
 - Las carátulas se guardan en `0.PAK` y de `A.PAK` a `Z.PAK` en la raíz de la SD, separadas por la primera letra del nombre del juego (`0.PAK` es para nombres que empiezan por número).
 - Cada `.PAK` guarda hasta **150 carátulas**, hasta **4050 carátulas** en total.
 - En pantalla, la carátula tiene 128x160 píxeles y 16 colores. El programa la convierte desde PNG o JPG.

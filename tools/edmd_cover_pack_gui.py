@@ -107,7 +107,7 @@ TEXT = {
             "4. Escolha o destino dos .PAK, normalmente a raiz do SD.\n"
             "5. Clique em Gerar .PAK.\n\n"
             "Ao final do processo, confira cover-map-template.csv, unmatched-roms.txt e unmatched-images.txt na pasta de relatório.\n"
-            "Obs: a firmware atual mostra capas para ROMs .bin iniciando com 0-9 ou A-Z.\n\n"
+            "Obs: a firmware atual mostra capas para ROMs .bin, .md ou .smd iniciando com 0-9 ou A-Z.\n\n"
         ),
     },
     "en": {
@@ -180,7 +180,7 @@ TEXT = {
             "4. Choose the .PAK output folder, usually the SD root.\n"
             "5. Click Generate .PAK.\n\n"
             "When the process finishes, check cover-map-template.csv, unmatched-roms.txt and unmatched-images.txt in the report folder.\n"
-            "Note: the current firmware shows covers for .bin ROMs starting with 0-9 or A-Z.\n\n"
+            "Note: the current firmware shows covers for .bin, .md, or .smd ROMs starting with 0-9 or A-Z.\n\n"
         ),
     },
     "es": {
@@ -253,7 +253,7 @@ TEXT = {
             "4. Elige el destino de los .PAK, normalmente la raíz de la SD.\n"
             "5. Haz clic en Generar .PAK.\n\n"
             "Al finalizar el proceso, revisa cover-map-template.csv, unmatched-roms.txt y unmatched-images.txt en la carpeta de informe.\n"
-            "Nota: la firmware actual muestra carátulas para ROMs .bin que empiezan con 0-9 o A-Z.\n\n"
+            "Nota: la firmware actual muestra carátulas para ROMs .bin, .md o .smd que empiezan con 0-9 o A-Z.\n\n"
         ),
     },
 }

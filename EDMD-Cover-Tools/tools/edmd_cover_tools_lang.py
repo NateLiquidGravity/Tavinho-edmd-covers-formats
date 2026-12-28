@@ -241,7 +241,7 @@ TEXT: dict[str, dict[str, str]] = {
         "about_rules": (
             "•  O pack é escolhido pela primeira letra do nome da ROM (não pela pasta): números usam 0.PAK.\n"
             "•  Cada pack guarda até 150 capas: até 4050 no total.\n"
-            "•  Só ROMs .bin cujo nome começa com 0-9 ou A-Z mostram capa.\n"
+            "•  Só ROMs .bin, .md ou .smd cujo nome começa com 0-9 ou A-Z mostram capa.\n"
             "•  As capas encontradas ficam guardadas na ferramenta, junto com as escolhas manuais (cover-map.csv) e os recortes (cover-crops.json)."
         ),
         "credits": "Créditos",
@@ -485,7 +485,7 @@ TEXT: dict[str, dict[str, str]] = {
         "about_rules": (
             "•  The pack is chosen by the first letter of the ROM name (not the folder): numbers use 0.PAK.\n"
             "•  Each pack holds up to 150 covers: up to 4050 in total.\n"
-            "•  Only .bin ROMs whose name starts with 0-9 or A-Z show a cover.\n"
+            "•  Only .bin, .md, or .smd ROMs whose name starts with 0-9 or A-Z show a cover.\n"
             "•  The covers found are kept inside the tool, with the manual choices (cover-map.csv) and crops (cover-crops.json)."
         ),
         "credits": "Credits",
@@ -729,7 +729,7 @@ TEXT: dict[str, dict[str, str]] = {
         "about_rules": (
             "•  El pack se elige por la primera letra del nombre de la ROM (no por la carpeta): los números usan 0.PAK.\n"
             "•  Cada pack guarda hasta 150 carátulas: hasta 4050 en total.\n"
-            "•  Solo las ROMs .bin cuyo nombre empieza con 0-9 o A-Z muestran carátula.\n"
+            "•  Solo las ROMs .bin, .md o .smd cuyo nombre empieza con 0-9 o A-Z muestran carátula.\n"
             "•  Las carátulas encontradas se guardan en la herramienta, junto con las elecciones manuales (cover-map.csv) y los recortes (cover-crops.json)."
         ),
         "credits": "Créditos",

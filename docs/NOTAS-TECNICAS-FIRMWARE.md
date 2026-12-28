@@ -148,6 +148,8 @@ A firmware escolhe o pacote pela primeira letra do nome da ROM selecionada:
 
 Isso independe da pasta onde a ROM esta. A ROM pode estar em qualquer diretorio, desde que o nome normalize para uma key existente no `.PAK` correspondente.
 
+A firmware trata como ROM os arquivos `.bin`, `.md` e `.smd` (maiusculas ou minusculas). A chave do pack usa so o nome, sem a extensao, entao `Sonic.md` e `Sonic.bin` compartilham a mesma capa.
+
 ## Conversao de imagem
 
 A conversao no PC faz:

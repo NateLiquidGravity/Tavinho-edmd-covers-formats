@@ -62,7 +62,7 @@ A prévia mostra como a capa vai ficar no EverDrive antes de gravar.
 
 ## Bom saber
 
-- As capas aparecem para ROMs `.bin`.
+- As capas aparecem para ROMs `.bin`, `.md` e `.smd`.
 - As capas ficam em arquivos `0.PAK` e `A.PAK` a `Z.PAK` na raiz do SD, separados pela primeira letra do nome do jogo (`0.PAK` é para nomes que começam com número).
 - Cada `.PAK` guarda até **150 capas**, o que dá até **4050 capas** no total.
 - Na tela, a capa tem 128x160 pixels e 16 cores. O programa faz a conversão a partir de PNG ou JPG.
