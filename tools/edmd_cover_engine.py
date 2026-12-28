@@ -145,6 +145,20 @@ def scan_images(cover_dir: Path | None) -> list[Path]:
     )
 
 
+def scan_folder_images(folder: Path | None) -> list[Path]:
+    """PNG/JPG images in a folder, including subfolders."""
+    if folder is None or not folder.is_dir():
+        return []
+    found: list[Path] = []
+    for path in folder.rglob("*"):
+        try:
+            if path.is_file() and path.suffix.lower() in IMAGE_EXTS:
+                found.append(path)
+        except OSError:
+            continue
+    return sorted(found, key=lambda p: (p.name.upper(), str(p).upper()))
+
+
 def rom_key(stem: str) -> str:
     return cover_key(Path(stem + ".SCIMG")).rstrip(b"\0").decode("ascii")
 
@@ -374,14 +388,20 @@ def normalize_suggest_word(word: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", word.lower())
 
 
-def suggest_covers(lib: Library, game: Game, limit: int = 60, exclude: list[str] | tuple[str, ...] | None = None) -> list[Path]:
+def suggest_covers(
+    lib: Library,
+    game: Game,
+    limit: int = 60,
+    exclude: list[str] | tuple[str, ...] | None = None,
+    images: list[Path] | None = None,
+) -> list[Path]:
     """Capas parecidas com o nome do jogo, melhores primeiro."""
     skip = {normalize_suggest_word(word) for word in (DEFAULT_SUGGEST_EXCLUDE if exclude is None else exclude)}
     skip.discard("")
     target = title_key(game.stem)
     words = [w for w in _words(game.stem) if len(w) > 1 and w not in skip]
     scored = []
-    for image in lib.images:
+    for image in lib.images if images is None else images:
         tk = title_key(image.stem)
         if tk == target:
             score = 1000
@@ -981,6 +1001,7 @@ __all__ = [
     "save_crop",
     "set_manual",
     "suggest_covers",
+    "scan_folder_images",
     "DEFAULT_SUGGEST_EXCLUDE",
     "normalize_suggest_word",
 ]
