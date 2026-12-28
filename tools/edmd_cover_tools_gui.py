@@ -999,24 +999,120 @@ class App:
     def restore_exclude_words(self) -> None:
         self._save_suggest_exclude(sorted(eng.DEFAULT_SUGGEST_EXCLUDE))
 
+    def _folder_key(self, path: Path | str) -> str:
+        folder = Path(path)
+        try:
+            folder = folder.expanduser().resolve()
+        except OSError:
+            pass
+        return os.path.normcase(str(folder))
+
+    def cover_search_dirs(self) -> list[Path]:
+        saved = self.settings.get("cover_search_dirs")
+        if not isinstance(saved, list):
+            return []
+        folders: list[Path] = []
+        seen: set[str] = set()
+        for item in saved:
+            text = str(item).strip().strip('"')
+            if not text:
+                continue
+            key = self._folder_key(text)
+            if key in seen:
+                continue
+            seen.add(key)
+            folders.append(Path(text))
+        return folders
+
+    def _save_cover_search_dirs(self, folders: list[Path]) -> None:
+        self.settings.set("cover_search_dirs", [str(folder) for folder in folders])
+        self._refresh_folder_list()
+
+    def _refresh_folder_list(self) -> None:
+        self.folder_list.delete(0, "end")
+        for folder in self.cover_search_dirs():
+            self.folder_list.insert("end", str(folder))
+
+    def has_cover_search_dir(self, folder: Path) -> bool:
+        key = self._folder_key(folder)
+        return any(self._folder_key(item) == key for item in self.cover_search_dirs())
+
+    def add_cover_search_dir(self, folder: Path | None = None) -> bool:
+        if folder is None:
+            last = str(self.settings.get("local_dir", "") or "")
+            initial = last if last and Path(last).is_dir() else str(Path.home())
+            chosen = filedialog.askdirectory(parent=self.root, title=self.t("options_add_folder"), initialdir=initial, mustexist=True)
+            if not chosen:
+                return False
+            folder = Path(chosen)
+        if not folder.is_dir():
+            messagebox.showwarning(APP_NAME, self.t("options_folder_missing", folder=folder))
+            return False
+        folders = self.cover_search_dirs()
+        if not self.has_cover_search_dir(folder):
+            folders.append(folder)
+            self._save_cover_search_dirs(folders)
+        return True
+
+    def remove_cover_search_dir(self) -> None:
+        selected = list(self.folder_list.curselection())
+        if not selected:
+            return
+        drop = {self._folder_key(self.folder_list.get(i)) for i in selected}
+        self._save_cover_search_dirs([folder for folder in self.cover_search_dirs() if self._folder_key(folder) not in drop])
+
+    def offer_cover_search_dir(self, folder: Path) -> None:
+        if self.has_cover_search_dir(folder):
+            return
+        if messagebox.askyesno(APP_NAME, self.t("local_add_folder", folder=folder)):
+            self.add_cover_search_dir(folder)
+
+    def picker_images(self) -> list[Path]:
+        images: list[Path] = []
+        seen: set[str] = set()
+        for path in list(self.lib.images):
+            try:
+                key = os.path.normcase(str(path.resolve()))
+            except OSError:
+                key = os.path.normcase(str(path))
+            if key not in seen:
+                seen.add(key)
+                images.append(path)
+        for folder in self.cover_search_dirs():
+            for path in eng.scan_folder_images(folder):
+                try:
+                    key = os.path.normcase(str(path.resolve()))
+                except OSError:
+                    key = os.path.normcase(str(path))
+                if key not in seen:
+                    seen.add(key)
+                    images.append(path)
+        return images
+
     def _build_options_page(self, host: tk.Frame) -> None:
         page = self._page(host, "options", self.t("options_title"), self.t("options_sub"))
         body = tk.Frame(page, bg=Theme.PageBack)
         body.pack(fill="both", expand=True, padx=self.s(22), pady=(0, self.s(16)))
-        tk.Label(body, text=self.t("options_exclude_title"), bg=Theme.PageBack, fg=Theme.Muted, font=self.f_section, anchor="w").pack(fill="x", pady=(self.s(8), self.s(4)))
-        tk.Label(body, text=self.t("options_exclude_help"), bg=Theme.PageBack, fg=Theme.Muted, anchor="w", justify="left", wraplength=self.s(640)).pack(fill="x", pady=(0, self.s(8)))
+        body.grid_columnconfigure(0, weight=1)
+        body.grid_rowconfigure(1, weight=1)
+        body.grid_rowconfigure(4, weight=1)
 
-        outer = tk.Frame(body, bg=Theme.Border)
+        tk.Label(body, text=self.t("options_exclude_title"), bg=Theme.PageBack, fg=Theme.Muted, font=self.f_section, anchor="w").grid(row=0, column=0, sticky="ew", pady=(self.s(8), self.s(4)))
+        exclude_block = tk.Frame(body, bg=Theme.PageBack)
+        exclude_block.grid(row=1, column=0, sticky="nsew")
+        tk.Label(exclude_block, text=self.t("options_exclude_help"), bg=Theme.PageBack, fg=Theme.Muted, anchor="w", justify="left", wraplength=self.s(640)).pack(fill="x", pady=(0, self.s(8)))
+
+        outer = tk.Frame(exclude_block, bg=Theme.Border)
         outer.pack(fill="both", expand=True)
         inner = tk.Frame(outer, bg=Theme.Card)
         inner.pack(fill="both", expand=True, padx=1, pady=1)
-        self.exclude_list = tk.Listbox(inner, activestyle="none", exportselection=False, font=self.f_base, bd=0, highlightthickness=0, selectmode="extended")
+        self.exclude_list = tk.Listbox(inner, activestyle="none", exportselection=False, font=self.f_base, bd=0, highlightthickness=0, selectmode="extended", height=6)
         scroll = ttk.Scrollbar(inner, orient="vertical", command=self.exclude_list.yview)
         self.exclude_list.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.exclude_list.pack(side="left", fill="both", expand=True, padx=self.s(8), pady=self.s(8))
 
-        row = tk.Frame(body, bg=Theme.PageBack)
+        row = tk.Frame(exclude_block, bg=Theme.PageBack)
         row.pack(fill="x", pady=(self.s(10), 0))
         self.exclude_var = tk.StringVar()
         entry = ttk.Entry(row, textvariable=self.exclude_var, width=28)
@@ -1026,6 +1122,27 @@ class App:
         FlatButton(row, self.t("options_remove"), self.remove_exclude_word).pack(side="left", padx=(self.s(8), 0))
         FlatButton(row, self.t("options_restore"), self.restore_exclude_words).pack(side="left", padx=(self.s(8), 0))
         self._refresh_exclude_list()
+
+        tk.Label(body, text=self.t("options_folders_title"), bg=Theme.PageBack, fg=Theme.Muted, font=self.f_section, anchor="w").grid(row=3, column=0, sticky="ew", pady=(self.s(16), self.s(4)))
+        folder_block = tk.Frame(body, bg=Theme.PageBack)
+        folder_block.grid(row=4, column=0, sticky="nsew")
+        tk.Label(folder_block, text=self.t("options_folders_help"), bg=Theme.PageBack, fg=Theme.Muted, anchor="w", justify="left", wraplength=self.s(640)).pack(fill="x", pady=(0, self.s(8)))
+
+        folder_outer = tk.Frame(folder_block, bg=Theme.Border)
+        folder_outer.pack(fill="both", expand=True)
+        folder_inner = tk.Frame(folder_outer, bg=Theme.Card)
+        folder_inner.pack(fill="both", expand=True, padx=1, pady=1)
+        self.folder_list = tk.Listbox(folder_inner, activestyle="none", exportselection=False, font=self.f_base, bd=0, highlightthickness=0, selectmode="extended", height=5)
+        folder_scroll = ttk.Scrollbar(folder_inner, orient="vertical", command=self.folder_list.yview)
+        self.folder_list.configure(yscrollcommand=folder_scroll.set)
+        folder_scroll.pack(side="right", fill="y")
+        self.folder_list.pack(side="left", fill="both", expand=True, padx=self.s(8), pady=self.s(8))
+
+        folder_row = tk.Frame(folder_block, bg=Theme.PageBack)
+        folder_row.pack(fill="x", pady=(self.s(10), 0))
+        FlatButton(folder_row, self.t("options_add_folder"), lambda: self.add_cover_search_dir(), kind="accent", font=self.f_bold).pack(side="left")
+        FlatButton(folder_row, self.t("options_remove"), self.remove_cover_search_dir).pack(side="left", padx=(self.s(8), 0))
+        self._refresh_folder_list()
 
     # ----- navegacao e idioma ---------------------------------------------
 
@@ -1039,6 +1156,9 @@ class App:
             self.refresh_packs()
         elif page == "firmware":
             self.fw_load()
+        elif page == "options":
+            self._refresh_exclude_list()
+            self._refresh_folder_list()
 
     def set_language(self, code: str) -> None:
         if code == self.lang:
@@ -1843,6 +1963,7 @@ class App:
             return
         folder = Path(chosen)
         self.settings.set("local_dir", str(folder))
+        self.offer_cover_search_dir(folder)
         self._set_busy(True)
         self.show_banner(self.t("local_scanning", n=0), None)
 
@@ -2174,7 +2295,8 @@ class CoverPicker(Dialog):
         self.current: Path | None = None
         self.photo = None
         self.iids: dict[str, Path] = {}
-        self.suggested = eng.suggest_covers(app.lib, game, exclude=app.suggest_exclude_words())
+        self.images = app.picker_images()
+        self.suggested = eng.suggest_covers(app.lib, game, exclude=app.suggest_exclude_words(), images=self.images)
         s = app.s
 
         tk.Label(self, text=app.t("picker_hint"), bg=Theme.PageBack, fg=Theme.Muted, anchor="w").pack(fill="x", padx=s(18), pady=(s(14), s(6)))
@@ -2220,17 +2342,26 @@ class CoverPicker(Dialog):
         FlatButton(buttons, app.t("browse_file"), self.browse).pack(side="left")
         self.refresh()
 
+    def _picker_label(self, path: Path) -> str:
+        library = self.app.cover_dir()
+        try:
+            if path.parent.resolve() == library.resolve():
+                return path.name
+        except OSError:
+            pass
+        return f"{path.name}    {path.parent}"
+
     def refresh(self) -> None:
         app = self.app
         self.tree.delete(*self.tree.get_children())
         self.iids.clear()
         words = [w for w in self.search.get().lower().split() if w]
         if words:
-            items = [p for p in app.lib.images if all(w in p.name.lower() for w in words)]
+            items = [p for p in self.images if all(w in str(p).lower() for w in words)]
             suggested = set()
         else:
             suggested = set(self.suggested)
-            items = self.suggested + [p for p in app.lib.images if p not in suggested]
+            items = self.suggested + [p for p in self.images if p not in suggested]
         first = None
         for i, path in enumerate(items[:2000]):
             iid = f"p{i}"
@@ -2240,7 +2371,7 @@ class CoverPicker(Dialog):
             if photo is None:
                 photo = app.placeholder
                 self._load(key, loader, iid)
-            self.tree.insert("", "end", iid=iid, text="  " + path.name, image=photo, tags=("suggest",) if path in suggested else ())
+            self.tree.insert("", "end", iid=iid, text="  " + self._picker_label(path), image=photo, tags=("suggest",) if path in suggested else ())
             if first is None:
                 first = iid
             if path == self.game.cover:
@@ -2272,7 +2403,7 @@ class CoverPicker(Dialog):
         sel = self.tree.selection()
         self.current = self.iids.get(sel[0]) if sel else None
         self.b_use.set_enabled(self.current is not None)
-        self.name.configure(text=self.current.name if self.current else "")
+        self.name.configure(text=str(self.current) if self.current else "")
         self.show(self.current)
 
     def show(self, path: Path | None) -> None:
@@ -2298,7 +2429,14 @@ class CoverPicker(Dialog):
         self.canvas.show_image(img, nearest=True, empty_text=self.app.t("no_image"))
 
     def browse(self) -> None:
-        initial = self.app.cover_dir() or Path.home()
+        folders = self.app.cover_search_dirs()
+        last = str(self.app.settings.get("local_dir", "") or "")
+        if last and Path(last).is_dir():
+            initial = Path(last)
+        elif folders and folders[0].is_dir():
+            initial = folders[0]
+        else:
+            initial = self.app.cover_dir() or Path.home()
         selected = filedialog.askopenfilename(parent=self, initialdir=str(initial), filetypes=[("PNG / JPG", "*.png *.jpg *.jpeg"), ("*", "*.*")])
         if selected:
             self.current = Path(selected)
