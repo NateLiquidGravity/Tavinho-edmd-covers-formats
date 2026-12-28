@@ -1,6 +1,6 @@
 """Menu patches for the EverDrive-MD V2 cover firmware.
 
-Helpers live at 0x9B16, in the unused gap before the cover routine at 0x9C00.
+Helpers are appended after the cover routine at 0x9C00.
 The directory list buffer starts at 0xAC2E, so nothing here may grow into 0xA800.
 """
 

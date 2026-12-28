@@ -203,14 +203,20 @@ def emit_browser_chrome(c: Code) -> None:
     for word in wing:
         c.emit("22BC")
         c.long(word)
+    # Bar tile uses palette 1 index 1. Cover art replaces palette 3, so the
+    # bar cannot use that palette or it changes color with the cover.
     c.emit("24BC")
-    c.long(vdp_vram_write_cmd(0x381 * 32))
+    c.long(0xC0220000)
+    c.emit("32BC0F00")
+    c.emit("24BC")
+    c.long(vdp_vram_write_cmd(0x382 * 32))
     c.emit("701F")
     c.label("chrome_solid")
-    c.emit("32BCFFFF")
+    c.emit("32BC1111")
     c.dbra(0, "chrome_solid")
 
-    # Plane B wings on the outer columns.
+    # Plane B wings. The right wing shares column 39 with the cover, so it is
+    # drawn only when no cover is on screen.
     c.emit("7602")
     c.label("chrome_wing_row")
     c.emit("3003")
@@ -219,6 +225,8 @@ def emit_browser_chrome(c: Code) -> None:
     c.emit("06800000E000")
     emit_vram_write_cmd_from_d0(c)
     c.emit("32BC2380")
+    c.emit("4AB900FFE31A")
+    c.branch_word(0x6600, "chrome_wing_next")
     c.emit("3003")
     c.emit("C0FC0040")
     c.emit("068000000027")
@@ -226,16 +234,17 @@ def emit_browser_chrome(c: Code) -> None:
     c.emit("06800000E000")
     emit_vram_write_cmd_from_d0(c)
     c.emit("32BC2B80")  # hflip wing, palette 1
+    c.label("chrome_wing_next")
     c.emit("5243")
     c.emit("0C430017")
     c.branch_word(0x6300, "chrome_wing_row")
 
-    # Blue bar on the last row.
+    # Blue bar on the last row, palette 1 index 1.
     c.emit("203C")
     c.long(vdp_vram_write_cmd(plane_b_addr(0, 27)))
     c.emit("23C000C00004")
     c.emit("7027")
-    c.emit("323CE381")
+    c.emit("323C2382")
     c.label("chrome_bar")
     c.emit("3281")
     c.dbra(0, "chrome_bar")

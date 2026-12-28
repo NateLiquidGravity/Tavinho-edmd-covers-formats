@@ -101,7 +101,8 @@ def render_menu(entries: list[tuple[str, bool]], selected: int, cover: Image.Ima
     px = img.load()
     for row in range(2, 23):
         px[2, row * 8 + 2] = WING
-        px[SCREEN_W - 3, row * 8 + 5] = WING
+        if cover is None:
+            px[SCREEN_W - 3, row * 8 + 5] = WING
     img.paste(BAR, (0, 27 * 8, SCREEN_W, SCREEN_H))
     draw_text(img, 14, 0, "EVERDRIVE-MD", LOGO)
     draw_text(img, TAG_COL, TAG_ROW, tag, TAG, 40 - TAG_COL)
