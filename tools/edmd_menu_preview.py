@@ -16,8 +16,8 @@ SCREEN_W, SCREEN_H = 320, 224
 COVER_X, COVER_Y = 24 * 8, 2 * 8
 TAG_COL, TAG_ROW = 2, 1
 LIST_COL = 2
-LIST_ROW = 3
-LIST_ROWS = 23
+LIST_ROW = 2
+LIST_ROWS = 21
 NAME_CHARS = 22  # colunas 2..23; a capa comeca na coluna 24
 
 # Cores no espaco do Mega Drive (3 bits por canal).
@@ -99,11 +99,11 @@ def folder_entries(folder: Path) -> list[tuple[str, bool]]:
 def render_menu(entries: list[tuple[str, bool]], selected: int, cover: Image.Image | None, tag: str) -> Image.Image:
     img = Image.new("RGB", (SCREEN_W, SCREEN_H), BG)
     px = img.load()
-    for row in range(2, 23):
-        px[2, row * 8 + 2] = WING
-        if cover is None:
-            px[SCREEN_W - 3, row * 8 + 5] = WING
-    img.paste(BAR, (0, 27 * 8, SCREEN_W, SCREEN_H))
+    for col in range(6, 13):
+        px[col * 8 + 2, 2] = WING
+    for col in range(27, 34):
+        px[col * 8 + 5, 5] = WING
+    img.paste(BAR, (0, 24 * 8, SCREEN_W, 26 * 8))
     draw_text(img, 14, 0, "EVERDRIVE-MD", LOGO)
     draw_text(img, TAG_COL, TAG_ROW, tag, TAG, 40 - TAG_COL)
     if entries:
@@ -121,7 +121,11 @@ def render_menu(entries: list[tuple[str, bool]], selected: int, cover: Image.Ima
                 draw_text(img, LIST_COL, row, label, DIR_TEXT if is_dir else TEXT, NAME_CHARS)
         pages = (len(entries) + LIST_ROWS - 1) // LIST_ROWS
         if pages > 1:
-            draw_text(img, LIST_COL, LIST_ROW + LIST_ROWS + 1, f"{page + 1}/{pages}", FOOT)
+            draw_text(img, LIST_COL, 23, f"{page + 1}/{pages}", FOOT)
+        title = entries[selected][0]
+        draw_text(img, 2, 24, title, TEXT, 36)
+        if len(title) > 36:
+            draw_text(img, 2, 25, title[36:], TEXT, 36)
     if cover is not None:
         if cover.size != (128, 160):
             cover = cover.resize((128, 160), Image.Resampling.NEAREST)
