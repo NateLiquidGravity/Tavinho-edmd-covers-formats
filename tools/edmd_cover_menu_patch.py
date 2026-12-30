@@ -79,14 +79,25 @@ def build_helpers(origin_off: int = HELPER_OFFSET) -> tuple[bytes, dict[str, int
     c.label("select_game_browser")
     c.emit("13FC0001")
     c.long(HIDE_FLAG)
+    # The browser reads its path and mode at fixed stack offsets.
+    # Copy both arguments so this extra jsr does not hide them.
+    c.emit("2F2F0008")
+    c.emit("2F2F0008")
     _jsr(c, BASE_ADDR + 0x6322)
+    c.emit("508F")  # drop the copied arguments, keep the caller's
     c.emit("4239")
     c.long(HIDE_FLAG)
     c.emit("4E75")
 
     c.label("dir_list_filtered")
+    # 0x259C reads the directory path from 8(a7) after saving d2.
+    # Forward the caller's path; the extra jsr would otherwise pass a return address.
+    c.emit("2F2F0004")
     _jsr(c, BASE_ADDR + 0x259C)
+    c.emit("588F")
     c.emit("2F00")  # save status
+    c.emit("4A00")
+    c.branch(0x6600, "dir_done")
     c.emit("4A39")
     c.long(HIDE_FLAG)
     c.branch(0x6700, "dir_done")
@@ -173,7 +184,7 @@ def build_helpers(origin_off: int = HELPER_OFFSET) -> tuple[bytes, dict[str, int
     c.label("hide_len")
     c.emit("4A19")
     c.branch(0x6600, "hide_len")
-    c.emit("5989")  # subq.l #4,a1, points at last 4 chars if length >= 4
+    c.emit("5B89")  # subq.l #5,a1: (a1)+ already moved past the NUL
     c.emit("B3C8")
     c.branch(0x6500, "hide_names")
     c.emit("0C11002E")
