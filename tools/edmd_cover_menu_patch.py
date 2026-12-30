@@ -21,11 +21,18 @@ PALETTE_PATCHES = {
 }
 
 LIST_PATCHES = {
-    0x6186: (bytes.fromhex("4878001B"), bytes.fromhex("48780016")),  # name width 22
     0x6196: (bytes.fromhex("48680004"), bytes.fromhex("48680000")),  # name column d5+0
 }
 INDEX_DRAW_START = 0x613A
-INDEX_DRAW_END = 0x617A  # keep addq.w #1,d2 at 0x617A
+INDEX_DRAW_END = 0x6180  # keep addq.w #1,d2 at 0x617A
+# The skipped index draw also loaded the text printer into a2 and then
+# dropped its stack arguments. Folder rows still print DIR with jsr (a2).
+INDEX_DRAW_PATCH = (
+    bytes.fromhex("45F900FF90A4")
+    + bytes.fromhex("4E71") * ((0x617A - 0x6140) // 2)
+    + bytes.fromhex("5242")
+    + bytes.fromhex("4E714E71")
+)
 
 HIDDEN_NAMES = (
     "SYSTEM VOLUME INFORMATION",
@@ -129,7 +136,8 @@ def build_helpers(origin_off: int = HELPER_OFFSET) -> tuple[bytes, dict[str, int
     c.label("dir_visible")
     c.emit("BC45")
     c.branch(0x6700, "dir_kept")
-    # Copy pointer[d5] to pointer[d6].
+    # The list is sorted through the pointer table. Record slot d5 is not
+    # the record pointer[d5] refers to, so only the pointer moves.
     c.emit("3005")
     c.emit("E548")
     c.emit("224C")
@@ -138,20 +146,6 @@ def build_helpers(origin_off: int = HELPER_OFFSET) -> tuple[bytes, dict[str, int
     c.emit("3006")
     c.emit("E548")
     c.emit("23810000")  # pointer[d6] = d1
-    # Copy the 12-byte record.
-    c.emit("3005")
-    c.emit("C0FC000C")
-    c.emit("204C")
-    c.emit("D0FC0012")
-    c.emit("D1C0")
-    c.emit("3206")
-    c.emit("C2FC000C")
-    c.emit("224C")
-    c.emit("D2FC0012")
-    c.emit("D3C1")
-    c.emit("22D8")
-    c.emit("22D8")
-    c.emit("22D8")
     c.label("dir_kept")
     c.emit("5246")
     c.label("dir_drop")
@@ -251,12 +245,11 @@ def apply_menu_patches(data: bytearray, helpers: bytes, labels: dict[str, int]) 
         _expect(data, off, old)
         data[off : off + len(new)] = new
 
-    nop_span = bytes.fromhex("4E71") * ((INDEX_DRAW_END - INDEX_DRAW_START) // 2)
     current = bytes(data[INDEX_DRAW_START:INDEX_DRAW_END])
-    if current != nop_span:
+    if current != INDEX_DRAW_PATCH:
         if current[:4] != bytes.fromhex("48780003"):
             raise SystemExit("desenho do indice nao confere")
-        data[INDEX_DRAW_START:INDEX_DRAW_END] = nop_span
+        data[INDEX_DRAW_START:INDEX_DRAW_END] = INDEX_DRAW_PATCH
 
     select_new = bytes.fromhex("4EB9") + labels["select_game_browser"].to_bytes(4, "big")
     if bytes(data[SELECT_GAME_CALL : SELECT_GAME_CALL + 6]) != select_new:
