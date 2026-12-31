@@ -152,7 +152,14 @@ A firmware trata como ROM os arquivos `.bin`, `.md` e `.smd` (maiusculas ou minu
 
 A firmware procura a capa pelo nome da ROM no catalogo do `.PAK` da primeira letra. Se o nome nao estiver nesse catalogo, a capa nao aparece.
 
-O browser de Select game esconde `System Volume Information`, `$RECYCLE.BIN`, `RECYCLER`, `EDMD` e arquivos `.PAK`. O browser de OS Update usa outro caminho e continua mostrando os arquivos de firmware. A lista esconde o indice de 3 digitos, mantem a extensao e usa verde no item selecionado, branco nos arquivos e dourado nas pastas.
+O browser de Select game esconde as pastas `System Volume Information`, `$RECYCLE.BIN`, `RECYCLER` e `EDMD`, e lista apenas arquivos `.bin`, `.md`, `.smd`, `.gen`, `.sms`, `.32x`, `.68k`, `.sgd` e `.rom`. Os outros browsers (OS Update, cheats, SRAM) usam outro caminho e continuam mostrando todos os arquivos. A lista esconde o indice de 3 digitos, mantem a extensao e usa verde no item selecionado, branco nos arquivos e dourado nas pastas.
+
+- Filtro: percorre os registros na ordem do disco e le so a extensao da entrada 8.3. O nome completo de uma pasta so e lido quando os 4 primeiros caracteres batem com uma pasta escondida.
+- Catalogo: a busca para depois da ultima entrada informada no cabecalho do `.PAK`.
+- Nomes: ate 36 caracteres. O tamanho do item selecionado, ou `DIR`, fica na linha 23, coluna 32.
+- Barra azul: o proprio redesenho da OS (`0x64EA`) preenche as linhas 24 e 25 com o tile solido na paleta 1.
+- Controles: o hook em `0x65E2` espera o botao. A capa e procurada uma vez por movimento. Segurando cima ou baixo, a repeticao comeca apos 20 quadros, avanca a cada 4 e a capa so e carregada ao soltar. Em pasta vazia, so B responde.
+- Ao sair de um jogo com capa, a lista e redesenhada a partir dos nomes em cache.
 
 ## Conversao de imagem
 

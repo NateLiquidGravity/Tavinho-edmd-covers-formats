@@ -18,7 +18,7 @@ TAG_COL, TAG_ROW = 2, 1
 LIST_COL = 2
 LIST_ROW = 2
 LIST_ROWS = 21
-NAME_CHARS = 22  # colunas 2..23; a capa comeca na coluna 24
+NAME_CHARS = 36  # colunas 2..37; a capa, quando existe, cobre a partir da coluna 24
 
 # Cores no espaco do Mega Drive (3 bits por canal).
 BG = (0, 0, 36)
@@ -30,6 +30,7 @@ LOGO = (252, 216, 0)
 BAR = (0, 0, 252)
 WING = (180, 180, 216)
 HIDDEN_NAMES = {"SYSTEM VOLUME INFORMATION", "$RECYCLE.BIN", "RECYCLER", "EDMD"}
+GAME_EXTS = {".bin", ".md", ".smd", ".gen", ".sms", ".32x", ".68k", ".sgd", ".rom"}
 TAG = (108, 180, 252)
 FOOT = (108, 108, 144)
 
@@ -83,10 +84,14 @@ def folder_entries(folder: Path) -> list[tuple[str, bool]]:
     try:
         with os.scandir(folder) as it:
             for e in it:
-                if e.name.startswith(".") or e.name.upper() in HIDDEN_NAMES or e.name.upper().endswith(".PAK"):
+                if e.name.startswith("."):
                     continue
                 try:
-                    (dirs if e.is_dir() else files).append(e.name)
+                    if e.is_dir():
+                        if e.name.upper() not in HIDDEN_NAMES:
+                            dirs.append(e.name)
+                    elif os.path.splitext(e.name)[1].lower() in GAME_EXTS:
+                        files.append(e.name)
                 except OSError:
                     continue
     except OSError:

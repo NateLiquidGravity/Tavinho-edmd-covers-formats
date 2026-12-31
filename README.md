@@ -65,7 +65,9 @@ A prévia mostra como a capa vai ficar no EverDrive antes de gravar.
 - As capas aparecem para ROMs `.bin`, `.md` e `.smd`.
 - O browser procura a capa pelo nome da ROM.
 - As capas ficam em arquivos `0.PAK` e `A.PAK` a `Z.PAK` na raiz do SD, separados pela primeira letra do nome do jogo (`0.PAK` é para nomes que começam com número).
-- A lista de jogos esconde os números de índice e mantém a extensão. Select game esconde pastas de sistema e arquivos `.PAK`. O OS Update continua mostrando os arquivos de firmware.
+- A lista de jogos esconde os números de índice, mantém a extensão e mostra até 36 caracteres de cada nome. O tamanho do arquivo selecionado (em KB), ou `DIR` para uma pasta, aparece à direita do contador de páginas.
+- Select game esconde pastas de sistema, como `EDMD`, e lista só arquivos de jogo: `.bin`, `.md`, `.smd`, `.gen`, `.sms`, `.32x`, `.68k`, `.sgd` e `.rom`. O OS Update e as outras ferramentas continuam mostrando todos os arquivos.
+- Segurar cima ou baixo percorre a lista. A capa é carregada quando você solta o botão.
 - Cada `.PAK` guarda até **150 capas**, o que dá até **4050 capas** no total.
 - Na tela, a capa tem 128x160 pixels e 16 cores. O programa faz a conversão a partir de PNG ou JPG.
 - A firmware também corrige a troca de página do file browser: ao avançar ou voltar de página, o cursor vai para o primeiro jogo da página.
