@@ -65,7 +65,9 @@ The preview shows how each cover will look on the EverDrive before you write it.
 - Covers are shown for `.bin`, `.md`, and `.smd` ROMs.
 - The browser looks up a cover by the ROM filename.
 - Covers are stored in `0.PAK` and `A.PAK` to `Z.PAK` at the root of the SD card, split by the first letter of the game name (`0.PAK` is for names that start with a number).
-- The game list hides index numbers and keeps file extensions. Select game hides system folders and `.PAK` files. OS Update still shows firmware files.
+- The game list hides index numbers, keeps file extensions, and shows up to 36 characters of each name. The size of the selected file (in KB), or `DIR` for a folder, appears to the right of the page counter.
+- Select game hides system folders such as `EDMD` and lists only game files: `.bin`, `.md`, `.smd`, `.gen`, `.sms`, `.32x`, `.68k`, `.sgd`, and `.rom`. OS Update and the other tools still show every file.
+- Holding up or down scrolls through the list. The cover loads when you let go.
 - Each `.PAK` holds up to **150 covers**, for up to **4,050 covers** in total.
 - On screen, a cover is 128x160 pixels with 16 colors. The program converts it from PNG or JPG.
 - The firmware also fixes page switching in the file browser: when you go to the next or previous page, the cursor moves to the first game on the page.

@@ -26,6 +26,12 @@ VISIBLE_WIDTH_TILES = 16
 STORAGE_WIDTH_TILES = 16
 COVER_FLAG_ADDR = 0x00FFE31A
 COVER_FLAG_MAGIC = 0x434F5652
+REDRAW_FLAG_MAGIC = 0x52445257
+TITLE_TEXT = "EVERDRIVE-MD"
+HOLD_DELAY_FRAMES = 20
+HOLD_REPEAT_FRAMES = 4
+PAD_READ = "303900FFE30C"  # move.w $FFE30C,d0
+WAIT_FRAME = "4EB900FF8962"
 FAT_STATE_BYTES = 0x100
 FAT_STATE_LONGS = FAT_STATE_BYTES // 4
 BROWSER_TAG_X = 2
@@ -109,79 +115,42 @@ def plane_b_addr(x: int, y: int) -> int:
 
 
 def emit_browser_chrome(c: Code) -> None:
-    # Wing ticks beside the EVERDRIVE-MD title, and a blue bar behind the
-    # selected name on row 24. No copied art.
+    # Wing ticks beside the EVERDRIVE-MD title. No copied art. Uses d0-d1/a0-a1.
+    # The blue bar behind the selected name is filled by the OS repaint.
     c.emit("43F900C00000")
-    c.emit("45F900C00004")
-    c.emit("24BC")
+    c.emit("237C")
     c.long(vdp_vram_write_cmd(0x380 * 32))
-    wing = [
-        0xF0000000,
-        0x0F000000,
-        0x00F00000,
-        0x000F0000,
-        0x0000F000,
-        0x00000F00,
-        0x000000F0,
-        0x0000000F,
-    ]
-    for word in wing:
-        c.emit("22BC")
-        c.long(word)
-    # Bar tile uses palette 1 index 1. Cover art replaces palette 3, so the
-    # bar cannot use that palette or it changes color with the cover.
-    c.emit("24BC")
-    c.long(0xC0220000)
-    c.emit("32BC0F00")
-    c.emit("24BC")
-    c.long(vdp_vram_write_cmd(0x382 * 32))
-    c.emit("701F")
-    c.label("chrome_solid")
-    c.emit("32BC1111")
-    c.dbra(0, "chrome_solid")
+    c.word(4)
+    c.emit("203CF0000000")
+    c.emit("7207")
+    c.label("chrome_wing_tile")
+    c.emit("2280")
+    c.emit("E888")  # lsr.l #4,d0: one pixel right per line
+    c.dbra(1, "chrome_wing_tile")
 
     # Wings sit on the title row, left and right of EVERDRIVE-MD.
-    c.emit("203C")
-    c.long(vdp_vram_write_cmd(plane_b_addr(6, 0)))
-    c.emit("23C000C00004")
-    c.emit("7006")
-    c.label("chrome_wing_left")
-    c.emit("32BC2380")
-    c.dbra(0, "chrome_wing_left")
-    c.emit("203C")
-    c.long(vdp_vram_write_cmd(plane_b_addr(27, 0)))
-    c.emit("23C000C00004")
-    c.emit("7006")
-    c.label("chrome_wing_right")
-    c.emit("32BC2B80")  # hflip wing, palette 1
-    c.dbra(0, "chrome_wing_right")
-
-    # The selected name is printed on row 24, and a long name continues on row 25.
-    # The blue bar is the background of those two rows.
-    c.emit("203C")
-    c.long(vdp_vram_write_cmd(plane_b_addr(0, 24)))
-    c.emit("23C000C00004")
-    c.emit("7027")
-    c.emit("323C2382")
-    c.label("chrome_bar")
-    c.emit("3281")
-    c.dbra(0, "chrome_bar")
-    c.emit("203C")
-    c.long(vdp_vram_write_cmd(plane_b_addr(0, 25)))
-    c.emit("23C000C00004")
-    c.emit("7027")
-    c.label("chrome_bar_cont")
-    c.emit("3281")
-    c.dbra(0, "chrome_bar_cont")
+    for name, col, tile in (("left", 6, 0x2380), ("right", 27, 0x2B80)):
+        c.emit("237C")
+        c.long(vdp_vram_write_cmd(plane_b_addr(col, 0)))
+        c.word(4)
+        c.emit("7006")
+        c.label(f"chrome_wing_{name}")
+        c.emit("32BC")
+        c.word(tile)
+        c.dbra(0, f"chrome_wing_{name}")
 
     # Gold title on plane A.
-    c.emit("203C")
+    c.emit("237C")
     c.long(vdp_vram_write_cmd(plane_a_addr(14, 0)))
-    c.emit("23C000C00004")
-    for ch in "EVERDRIVE-MD":
-        tile = 0x4E0 + ord(ch)
-        c.emit("32BC")
-        c.word(0x4000 | tile)
+    c.word(4)
+    c.branch_word(0x41FA, "title_text")
+    c.word(0x7200 | (len(TITLE_TEXT) - 1))
+    c.label("chrome_title")
+    c.emit("303C4000")
+    c.emit("1018")
+    c.emit("064004E0")
+    c.emit("3280")
+    c.dbra(1, "chrome_title")
 
 
 def emit_vram_write_cmd_from_d0(c: Code) -> None:
@@ -211,25 +180,105 @@ def emit_selected_name_ptr(c: Code) -> None:
     c.emit("2040")
 
 
-def emit_clear_rect_loop(c: Code, name: str, addr_fn, attr: int) -> None:
-    c.emit("43F900C00000")  # a1 = VDP data
-    c.emit("45F900C00004")  # a2 = VDP control
+def emit_fill_rect(c: Code, addr_fn, attr: int) -> None:
     c.emit("2E3C")
     c.long(vdp_vram_write_cmd(addr_fn(PREVIEW_X, PREVIEW_Y)))  # d7 = row VRAM write command
-    c.emit("263C00800000")  # d3 = command delta for next 64-cell plane row
-    c.word(0x343C)  # move.w #rows-1,d2
-    c.word(HEIGHT_ROWS - 1)
     c.word(0x323C)  # move.w #attr,d1
     c.word(attr)
+    c.branch_word(0x6100, "fill_rect")
 
-    c.label(f"{name}_row_loop")
-    c.emit("2487")  # move.l d7,(a2)
+
+def emit_fill_rect_routine(c: Code) -> None:
+    # Fills the cover rectangle. Uses d0-d2/d7/a0-a1.
+    c.label("fill_rect")
+    c.emit("43F900C00000")  # a1 = VDP data
+    c.emit("41E90004")  # a0 = VDP control
+    c.word(0x7400 | (HEIGHT_ROWS - 1))
+    c.label("fill_rect_row")
+    c.emit("2087")  # move.l d7,(a0)
     c.emit("700F")  # 16 cells
-    c.label(f"{name}_col_loop")
+    c.label("fill_rect_col")
     c.emit("3281")  # move.w d1,(a1)
-    c.dbra(0, f"{name}_col_loop")
-    c.emit("DE83")  # add.l d3,d7
-    c.dbra(2, f"{name}_row_loop")
+    c.dbra(0, "fill_rect_col")
+    c.emit("068700800000")  # next 64-cell plane row
+    c.dbra(2, "fill_rect_row")
+    c.emit("4E75")
+
+
+def emit_input_hook(c: Code) -> None:
+    # Runs once per repaint and returns when the browser should act on a
+    # button. d5 is the browser's repeat state: 0 after a fresh press, 1 while
+    # a held button repeats. d2, d4, d0-d1 and a0-a1 are free here.
+    c.label("input_hook")
+    emit_browser_chrome(c)
+    emit_browser_tag_small(c)
+
+    c.emit("4A45")
+    c.branch_byte(0x67, "input_load")
+    c.emit(PAD_READ)
+    c.emit("02400003")  # up or down still held
+    c.branch_byte(0x67, "input_load")
+    # While scrolling, skip the cover lookup so each step is quick.
+    c.emit("0CB9")
+    c.long(COVER_FLAG_MAGIC)
+    c.long(COVER_FLAG_ADDR)
+    c.branch_byte(0x66, "input_repeat")
+    c.emit("2F07")
+    emit_fill_rect(c, plane_b_addr, 0x0000)
+    c.emit("2E1F")
+    c.branch_word(0x6100, "redraw_list")
+    c.label("input_repeat")
+    c.word(0x7400 | (HOLD_REPEAT_FRAMES - 1))
+    c.label("input_repeat_wait")
+    c.emit(WAIT_FRAME)
+    c.emit(PAD_READ)
+    c.emit("02400003")
+    c.branch_byte(0x67, "input_load")
+    c.dbra(2, "input_repeat_wait")
+    c.branch_byte(0x60, "input_done")
+
+    c.label("input_load")
+    c.emit("4245")
+    c.branch_word(0x6100, "load_cover")
+    c.emit(PAD_READ)
+    c.branch_byte(0x67, "input_idle")
+    c.word(0x7400 | (HOLD_DELAY_FRAMES - 1))
+    c.label("input_hold_wait")
+    c.emit(WAIT_FRAME)
+    c.emit(PAD_READ)
+    c.branch_byte(0x67, "input_idle")
+    c.dbra(2, "input_hold_wait")
+    c.emit("7A01")
+    c.branch_byte(0x60, "input_done")
+
+    c.label("input_idle")
+    c.emit("4245")
+    c.emit(PAD_READ)
+    c.branch_byte(0x67, "input_idle")
+
+    c.label("input_done")
+    # The stock browser divides by zero on down in an empty folder, and
+    # filtering can empty a folder. Only B leaves an empty folder.
+    c.emit("207900FFCC7C")
+    c.emit("4A50")
+    c.branch_byte(0x66, "input_return")
+    c.emit(PAD_READ)
+    c.emit("08000004")
+    c.branch_byte(0x67, "input_idle")
+    c.label("input_return")
+    c.emit("4E75")
+
+    # Draw the list again from the cached names, restoring text the cover hid.
+    c.label("redraw_list")
+    c.emit("42B900FFE31A")
+    c.emit("48780015")
+    c.emit("3F03")
+    c.emit("4267")
+    c.emit("48780002")
+    c.emit("48780002")
+    c.emit("4EB900FF6028")
+    c.emit("4FEF0010")
+    c.emit("4E75")
 
 
 READABLE_FONT_5X7 = {
@@ -282,12 +331,12 @@ def emit_browser_tag_small(c: Code) -> None:
     tiles, map_words = readable_tag_assets(BROWSER_TAG_TEXT)
 
     c.emit("43F900C00000")  # a1 = VDP data
-    c.emit("45F900C00004")  # a2 = VDP control
 
     c.emit("41F9")          # a0 = small packed text tile data
     c.long_label("browser_tag_tiles")
-    c.emit("24BC")
+    c.emit("237C")
     c.long(vdp_vram_write_cmd(BROWSER_TAG_TILE_BASE * 32))
+    c.word(4)
     c.word(0x303C)          # move.w #word_count-1,d0
     c.word((len(tiles) // 2) - 1)
     c.label("browser_tag_tile_loop")
@@ -296,8 +345,9 @@ def emit_browser_tag_small(c: Code) -> None:
 
     c.emit("41F9")          # a0 = plane map words for the tag
     c.long_label("browser_tag_map")
-    c.emit("24BC")
+    c.emit("237C")
     c.long(vdp_vram_write_cmd(plane_a_addr(BROWSER_TAG_X, BROWSER_TAG_ROW)))
+    c.word(4)
     c.word(0x303C)          # move.w #tile_count-1,d0
     c.word(len(map_words) - 1)
     c.label("browser_tag_map_loop")
@@ -308,11 +358,11 @@ def emit_browser_tag_small(c: Code) -> None:
 def build_code() -> tuple[bytes, dict[str, int]]:
     c = Code(BASE_ADDR + CODE_OFFSET)
 
-    # Called after the original list repaint. It returns to the browser input
-    # wait with the original joypad read restored in d0/CCR.
-    c.emit("48E7FFFE")
+    # Called after the original list repaint.
+    emit_input_hook(c)
 
-    emit_browser_tag_small(c)
+    c.label("load_cover")
+    c.emit("48E7FFFE")
 
     c.emit("4FEF")
     c.word((-FAT_STATE_BYTES) & 0xFFFF)
@@ -444,6 +494,7 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     # Search the first catalog sector, then fourteen more sectors. d5 tracks how
     # many catalog sectors have already been read, so the later seek skips the
     # correct distance from the current file pointer to the cover payload.
+    c.emit("3C2C0006")  # d6 = number of entries in the catalog
     c.emit("7A01")  # d5 = sectors read, first catalog sector already in a4
     c.emit("780E")  # d4 = fourteen extra catalog sectors after the first
     c.emit("45EC0014")  # first sector entries start after the 20-byte header
@@ -500,6 +551,8 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.branch_word(0x6700, "pack_found")
 
     c.label("pack_next_entry")
+    c.emit("5346")  # stop after the last stored entry
+    c.branch_word(0x6F00, "clear_readbuf")
     c.emit("45EA0030")  # a2 += 48
     c.dbra(7, "pack_entry_loop")
     c.dbra(4, "pack_read_next_catalog_sector")
@@ -552,8 +605,10 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.emit("3280")
     c.dbra(1, "blank_tile_loop")
 
-    emit_clear_rect_loop(c, "clear_initial_a", plane_a_addr, 0x0000)
-    emit_clear_rect_loop(c, "clear_initial_b", plane_b_addr, 0xE200)
+    # Mark the area as used now, so a failed read below still restores the list.
+    c.emit("23FC434F565200FFE31A")
+    emit_fill_rect(c, plane_a_addr, 0x0000)
+    emit_fill_rect(c, plane_b_addr, 0xE200)
 
     # One loop replaces the old unrolled rows so the menu helpers still fit
     # before the boot-sensitive 0xA800 boundary.
@@ -597,7 +652,6 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.emit("5244")
     c.dbra(6, "cover_row_loop")
 
-    c.emit("23FC434F565200FFE31A")
     c.branch_word(0x6000, "free_readbuf")
 
     c.label("maybe_clear_no_alloc")
@@ -614,9 +668,12 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.emit("3C3C0200")
 
     c.label("clear_common")
-    emit_clear_rect_loop(c, "clear_missing_a", plane_a_addr, 0x0000)
-    emit_clear_rect_loop(c, "clear_missing_b", plane_b_addr, 0x0000)
-    c.emit("42B900FFE31A")
+    # Remove the cover. The list text under it is redrawn once the browser's
+    # directory state is back in place.
+    emit_fill_rect(c, plane_b_addr, 0x0000)
+    c.emit("23FC")
+    c.long(REDRAW_FLAG_MAGIC)
+    c.long(COVER_FLAG_ADDR)
     c.emit("4A46")
     c.branch_word(0x6700, "restore_wait")
 
@@ -639,7 +696,6 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.branch_word(0x6000, "maybe_clear_no_alloc")
 
     c.label("restore_wait")
-    emit_browser_chrome(c)
     c.emit("206F0058")
     c.emit("224F")
     c.emit("700F")
@@ -659,8 +715,16 @@ def build_code() -> tuple[bytes, dict[str, int]]:
     c.emit("4FEF")
     c.word(FAT_STATE_BYTES + 0x40)
     c.emit("4CDF7FFF")
-    c.emit("303900FFE30C")
+    c.emit("0CB9")
+    c.long(REDRAW_FLAG_MAGIC)
+    c.long(COVER_FLAG_ADDR)
+    c.branch_word(0x6700, "redraw_list")
     c.emit("4E75")
+
+    emit_fill_rect_routine(c)
+
+    c.label("title_text")
+    c.data.extend(TITLE_TEXT.encode("ascii"))
 
     c.label("browser_tag_tiles")
     tiles, map_words = readable_tag_assets(BROWSER_TAG_TEXT)
@@ -709,7 +773,7 @@ def patch_existing_cover_firmware(src: Path, dst: Path, tag: str | None = None) 
     hook = bytes(data[0x65E2:0x65E8])
     if hook[:2] != bytes.fromhex("6100") or hook[4:] != bytes.fromhex("4E71"):
         raise SystemExit(f"{src} nao parece uma firmware de capas")
-    if data[CODE_OFFSET : CODE_OFFSET + 2] != bytes.fromhex("48E7"):
+    if data[CODE_OFFSET : CODE_OFFSET + 2] not in (bytes.fromhex("48E7"), bytes.fromhex("43F9")):
         raise SystemExit(f"{src} nao tem o codigo injetado em 0x{CODE_OFFSET:04X}")
 
     BROWSER_TAG_TEXT = tag or detect_cover_firmware_tag(data)
